@@ -2,8 +2,8 @@
 
 @section('content')
     <div class="row">
-        <div class="col-12 mb-3">
-            <div class="d-flex justify-content-end gap-2">
+        <div class="col-12 mb-2">
+            <div class="d-flex justify-content-start gap-2">
                 <button type="button" class="btn btn-info btn-sm text-white shadow-xs" data-bs-toggle="modal"
                     data-bs-target="#importExcelModal">
                     <i class="fas fa-file-import me-1"></i> Import Excel
@@ -162,15 +162,15 @@
 
                         <!-- Download Template Button -->
                         <div class="mb-4 text-center">
-                            <a href="{{ route('admin.produk.importTemplate') }}"
-                                class="btn btn-outline-primary btn-sm">
+                            <a href="{{ route('admin.produk.importTemplate') }}" class="btn btn-outline-primary btn-sm">
                                 <i class="fas fa-download me-1"></i> Unduh Template Excel Produk
                             </a>
                         </div>
 
                         <!-- File Input -->
                         <div class="mb-3">
-                            <label for="file" class="form-label font-bold">Pilih File Excel (.xlsx, .xls, .csv)</label>
+                            <label for="file" class="form-label font-bold">Pilih File Excel (.xlsx, .xls,
+                                .csv)</label>
                             <input type="file" class="form-control" id="file" name="file"
                                 accept=".xlsx, .xls, .csv" required>
                             <small class="text-muted text-xs d-block mt-1">Ukuran maksimal file: 5 MB.</small>
