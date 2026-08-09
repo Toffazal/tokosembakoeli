@@ -1,0 +1,152 @@
+PENJELASAN METODE RANDOM FOREST & XGBOOST DAN INTEGRASI SISTEM PREDIKSI PENJUALAN TOKO ELI
+
+Dokumen ini berisi penjelasan teoritis dan teknis mengenai implementasi algoritma Random Forest dan XGBoost, pemrosesan data (Feature Engineering), pengukuran tingkat kesalahan model (Mean Absolute Error), serta alur integrasi sistem berbasis Laravel Scheduler dan Python ML Engine. Dokumen ini dirancang dengan format teks bersih (tanpa simbol Markdown dan LaTeX) agar mudah disalin (copy-paste) secara langsung ke dalam Microsoft Word untuk kebutuhan skripsi Anda.
+
+=========================================
+1. KONSEP DASAR IMPLEMENTASI RANDOM FOREST & XGBOOST PADA SISTEM
+=========================================
+Sistem ini menggunakan kecerdasan buatan (Machine Learning) untuk memprediksi jumlah penjualan produk sembako pada Toko Eli. Prediksi ini bertujuan untuk mengantisipasi kebutuhan stok produk di masa mendatang sehingga persediaan barang tetap terjaga (tidak kehabisan stok) sekaligus menghindari penumpukan barang berlebih (overstock).
+
+Dua algoritma Machine Learning yang digunakan dalam sistem ini adalah:
+
+a. Random Forest Regressor
+Random Forest adalah algoritma pembelajaran ansambel (ensemble learning) berbasis pohon keputusan (decision tree) yang bekerja dengan membangun banyak pohon keputusan selama fase pelatihan.
+- Konsep Bootstrap Aggregating (Bagging): Random Forest melatih setiap pohon keputusan pada sampel acak dengan pengembalian (bootstrap sample) dari data transaksi penjualan historis.
+- Feature Bagging: Pada setiap pencabangan pohon, algoritma memilih sub-himpunan fitur/variabel secara acak. Hal ini memastikan pohon-pohon yang terbentuk tidak berkorelasi satu sama lain (diverse).
+- Hasil Prediksi Akhir: Untuk tugas regresi (memprediksi jumlah barang), Random Forest menghitung nilai prediksi akhir dengan rata-rata (mean) dari hasil prediksi seluruh pohon keputusan yang ada di dalam hutan tersebut. Keunggulan utama metode ini adalah ketahanannya terhadap pencilan (outliers) dan tingkat akurasi yang tinggi tanpa mudah mengalami overfitting.
+
+b. XGBoost Regressor (eXtreme Gradient Boosting)
+XGBoost adalah algoritma yang sangat populer karena kecepatan komputasi dan performa prediksinya yang sangat akurat. XGBoost merupakan pengembangan dari Gradient Boosting yang dioptimalkan untuk performa tinggi.
+- Konsep Boosting: Berbeda dengan Random Forest yang melatih pohon secara paralel dan mandiri, XGBoost membangun pohon keputusan secara bertahap (sequential). Setiap pohon baru dilatih untuk memperbaiki kesalahan (residu atau sisa error) yang dibuat oleh pohon-pohon sebelumnya.
+- Gradient Descent Optimization: Algoritma meminimalkan fungsi kerugian (loss function) menggunakan metode optimasi numerik mirip gradient descent.
+- Regularisasi L1 (Lasso) dan L2 (Ridge): XGBoost memiliki parameter regularisasi bawaan yang mencegah model menjadi terlalu kompleks sehingga mencegah model dari masalah overfitting (menghafal data latih). Hal ini membuat XGBoost sangat handal dalam menangani data terstruktur seperti histori transaksi.
+
+=========================================
+2. FITUR INPUT (FEATURE ENGINEERING) MODEL
+=========================================
+Kualitas prediksi Machine Learning sangat dipengaruhi oleh variabel input (fitur) yang digunakan untuk melatih model. Sistem ini mengekstrak dan menyusun beberapa variabel fitur dari histori transaksi penjualan untuk memprediksi jumlah penjualan produk di masa depan. Variabel-variabel tersebut meliputi:
+
+a. ID Produk (produk_id)
+- Tipe: Integer
+- Fungsi: Menunjukkan identitas dari produk yang diprediksi agar model dapat mempelajari pola penjualan unik pada masing-masing barang (misal: pola penjualan beras berbeda dengan mie instan).
+
+b. Hari dalam Seminggu (hari_num)
+- Tipe: Integer (Nilai 0 sampai 6, di mana 0 mewakili hari Senin dan 6 mewakili hari Minggu)
+- Fungsi: Membantu model menangani pola mingguan. Penjualan sembako biasanya meningkat pada hari tertentu (misal: menjelang akhir pekan).
+
+c. Bulan (bulan)
+- Tipe: Integer (Nilai 1 sampai 12)
+- Fungsi: Membantu model mengidentifikasi pola bulanan atau musiman (seasonality) dalam setahun.
+
+d. Tahun (tahun)
+- Tipe: Integer
+- Fungsi: Membantu model melihat tren pertumbuhan atau penurunan bisnis dari tahun ke tahun.
+
+e. Indikator Akhir Pekan (is_weekend)
+- Tipe: Integer (0 = Hari Kerja Biasa, 1 = Akhir Pekan/Sabtu & Minggu)
+- Fungsi: Memberikan sinyal kuat kepada model bahwa hari tersebut merupakan akhir pekan, yang umumnya memiliki volume belanja lebih tinggi.
+
+f. Hari Libur Nasional (is_libur_nasional)
+- Tipe: Integer (0 = Tidak Libur, 1 = Libur Nasional)
+- Fungsi: Hari libur nasional sering kali mempengaruhi perilaku belanja masyarakat.
+
+g. Bulan Ramadhan (is_ramadhan)
+- Tipe: Integer (0 = Bukan Bulan Ramadhan, 1 = Bulan Ramadhan)
+- Fungsi: Kebutuhan bahan pokok/sembako mengalami perubahan pola belanja yang sangat signifikan selama bulan puasa.
+
+h. Hari Raya Idul Fitri (is_idul_fitri)
+- Tipe: Integer (0 = Bukan Hari Raya Idul Fitri, 1 = Hari Raya Idul Fitri)
+- Fungsi: Momen ini merupakan puncak konsumsi sembako terbesar dalam setahun di Indonesia, ditandai lonjakan drastis pada komoditas tertentu seperti mentega, gula, terigu, dan sirup.
+
+i. Hari Raya Idul Adha (is_idul_adha)
+- Tipe: Integer (0 = Bukan Hari Raya Idul Adha, 1 = Hari Raya Idul Adha)
+- Fungsi: Hari raya kurban yang juga mempengaruhi kebutuhan belanja bahan pangan.
+
+j. Tahun Baru (is_tahun_baru)
+- Tipe: Integer (0 = Bukan Hari Libur Tahun Baru, 1 = Libur Tahun Baru)
+- Fungsi: Menangkap lonjakan permintaan konsumsi pangan menjelang pergantian tahun.
+
+Semua kolom indikator berkategori biner (Ya/Tidak) disimpan dalam tipe data integer 0 atau 1 agar dapat diolah secara matematis oleh algoritma regresi pada Python ML Engine.
+
+=========================================
+3. PARAMETER ALGORITMA MACHINE LEARNING
+=========================================
+Untuk menjaga keseimbangan antara performa komputasi dan akurasi prediksi, sistem mendefinisikan parameter default pada library Scikit-Learn dan XGBoost di Python sebagai berikut:
+
+a. Parameter Random Forest Regressor
+- n_estimators = 100: Jumlah pohon keputusan yang dibangun dalam hutan acak. Nilai 100 memberikan estimasi yang stabil tanpa membebani memori CPU secara berlebihan.
+- random_state = 42: Kunci acak (seed) untuk memastikan hasil pelatihan bersifat deterministik dan dapat diulang kembali (reproducible) dengan hasil yang sama persis jika dilatih dengan data yang sama.
+
+b. Parameter XGBoost Regressor
+- n_estimators = 100: Jumlah pohon keputusan yang dibangun secara bertahap.
+- learning_rate = 0.1: Kecepatan penyesuaian bobot pada setiap iterasi boosting. Nilai 0.1 (atau 10%) mencegah model melangkah terlalu ekstrem dalam memperbaiki kesalahan pohon sebelumnya, sehingga meminimalkan risiko overfitting.
+- random_state = 42: Kunci acak untuk konsistensi hasil pelatihan model.
+
+=========================================
+4. METODE EVALUASI PERFORMA MODEL (MEAN ABSOLUTE ERROR)
+=========================================
+Model dinilai kinerjanya menggunakan metrik Mean Absolute Error (MAE). MAE mengukur rata-rata dari selisih absolut antara nilai prediksi dengan nilai aktual (penjualan asli di lapangan).
+
+Rumus Matematika Mean Absolute Error:
+MAE = (1 / n) * Jumlah( |y_i - y_pred_i| )
+
+Keterangan Rumus:
+- MAE = Nilai Mean Absolute Error (menunjukkan seberapa besar deviasi rata-rata prediksi terhadap nilai aktual).
+- n = Jumlah sampel data transaksi yang dievaluasi.
+- y_i = Nilai transaksi aktual (jumlah riil produk yang terjual pada tanggal transaksi tersebut).
+- y_pred_i = Nilai hasil prediksi jumlah penjualan oleh model.
+- | y_i - y_pred_i | = Selisih absolut (nilai selisih selalu diubah menjadi positif).
+- Jumlah = Akumulasi dari hasil perhitungan selisih absolut untuk seluruh sampel data dari i = 1 sampai n.
+
+Alasan penggunaan MAE: Nilai MAE sangat mudah dipahami secara akademis dan praktis oleh pemilik toko. Sebagai contoh, jika nilai MAE suatu produk adalah 1.5, artinya tebakan model rata-rata meleset sekitar 1.5 unit barang (bisa lebih atau kurang) dari penjualan riilnya. Selain itu, MAE tidak memberikan penalti kuadrat pada kesalahan besar (seperti MSE), sehingga lebih stabil terhadap lonjakan transaksi yang wajar.
+
+=========================================
+5. URUTAN LANGKAH (ALUR) PELATIHAN DAN PREDIKSI PADA SISTEM
+=========================================
+Aplikasi ini berjalan dengan arsitektur terpisah antara sistem manajemen inventaris (Laravel) dan mesin prediksi AI (Python). Berikut adalah urutan langkah jalannya perhitungan dari awal hingga visualisasi hasil:
+
+Langkah 1: Inisialisasi & Pemicu Pelatihan Model (Training)
+Laravel Scheduler dikonfigurasi untuk memicu proses pelatihan model secara otomatis setiap hari pada pukul 00:00 (Tengah Malam) melalui "TrainModelJob". Selain itu, admin dapat memicu pelatihan secara manual dari panel dashboard admin.
+Laravel membaca URL API Python dari database (tabel "website") kemudian mengirimkan permintaan HTTP POST ke endpoint Python di:
+POST http://[alamat_api]/api/train
+
+Langkah 2: Ekstraksi Data Historis & Preprocessing
+Python ML Engine menerima request tersebut, lalu:
+- Melakukan koneksi ke database MySQL milik Laravel menggunakan SQLAlchemy.
+- Mengambil seluruh data transaksi penjualan historis melalui query gabungan (JOIN) antara tabel "transaksi" dan "transaksi_detail".
+- Menghitung variabel "hari_num" (0 s/d 6) berdasarkan tanggal transaksi penjualan.
+- Melakukan casting data tipe boolean seperti "is_weekend" dan hari libur/raya menjadi bentuk biner integer (0 dan 1).
+
+Langkah 3: Proses Pelatihan Model (Training)
+- Python membagi data menjadi variabel independen (X) yang berisi fitur-fitur dan variabel dependen (y) yang berisi target jumlah penjualan.
+- Model Random Forest dan XGBoost dilatih secara bersamaan menggunakan data historis tersebut.
+- Sistem menghitung nilai evaluasi MAE untuk masing-masing model untuk mengukur performa tingkat kesalahan model.
+- Model yang telah terlatih disimpan ke dalam media penyimpanan server dalam bentuk file biner serialisasi (.pkl) menggunakan library joblib dengan nama "model_rf.pkl" dan "model_xgb.pkl".
+- Python mengirimkan respon balik berupa status sukses dan nilai MAE ke Laravel.
+
+Langkah 4: Pemicu Proses Peramalan (Predict)
+Setelah menerima respon sukses dari proses pelatihan model, Laravel secara otomatis menjalankan "GeneratePredictionJob" untuk meramal penjualan selama 7 hari ke depan (t+1 hingga t+7) untuk seluruh produk yang terdaftar di database.
+Laravel melakukan perulangan (looping) untuk setiap produk dan setiap hari target, kemudian mengirimkan HTTP POST ke endpoint Python di:
+POST http://[alamat_api]/api/predict
+dengan menyertakan payload berisi ID Produk, Tanggal Prediksi, dan indikator kalender (seperti is_weekend, dan hari raya jika ada).
+
+Langkah 5: Perhitungan Prediksi & Pembatasan Batas Bawah
+Python ML Engine memproses data input prediksi:
+- Mengekstrak informasi "hari_num", "bulan", dan "tahun" dari tanggal target yang dikirim Laravel.
+- Memuat model terlatih "model_rf.pkl" dan "model_xgb.pkl" yang telah disimpan sebelumnya.
+- Memprediksi perkiraan angka penjualan produk tersebut untuk tanggal target menggunakan kedua model.
+- Mengaplikasikan fungsi batas bawah (thresholding) untuk mencegah nilai penjualan negatif akibat deviasi regresi:
+  Nilai Prediksi = Maksimum(0.0, Hasil Prediksi Model)
+- Menyimpan hasil prediksi secara langsung ke dalam tabel database "prediksi_penjualan" dengan query "ON DUPLICATE KEY UPDATE" berdasarkan kombinasi "produk_id" dan "tanggal_prediksi".
+- Mengembalikan respon sukses dan hasil prediksi ke Laravel.
+
+Langkah 6: Output & Rekomendasi Restock Pada Dashboard Admin
+Hasil prediksi yang telah tersimpan di database MySQL digunakan oleh Laravel untuk ditampilkan pada Dashboard Admin:
+- Grafik Garis (Line Chart): Menampilkan visualisasi perbandingan tren prediksi Random Forest vs XGBoost selama 7 hari ke depan.
+- Rekomendasi Kebutuhan Restock:
+  Sistem membandingkan stok produk saat ini dengan rata-rata nilai prediksi penjualan hari terdekat:
+  Rata-rata Prediksi = (Prediksi Random Forest + Prediksi XGBoost) / 2
+  Jika Rata-rata Prediksi > Stok Sekarang, sistem menampilkan produk tersebut di daftar restock harian dengan kalkulasi:
+  Estimasi Kebutuhan = Pembulatan Ke Atas( Rata-rata Prediksi )
+  Kekurangan Stok = Pembulatan Ke Atas( Estimasi Kebutuhan - Stok Sekarang )
+- Rekomendasi ini mempermudah pemilik Toko Eli dalam merencanakan pemesanan barang dagangan secara akurat dan tepat waktu.
