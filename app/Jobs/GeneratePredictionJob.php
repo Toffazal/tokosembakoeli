@@ -64,7 +64,7 @@ class GeneratePredictionJob implements ShouldQueue
                 ];
 
                 try {
-                    $response = Http::timeout(30)->post("{$baseUrl}/api/predict", $payload);
+                    $response = Http::timeout(60)->post("{$baseUrl}/api/predict", $payload);
 
                     if ($response->successful()) {
                         $sukses++;
