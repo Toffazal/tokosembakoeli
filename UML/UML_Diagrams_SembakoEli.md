@@ -8,6 +8,7 @@ Anda dapat menyalin kode di bawah masing-masing judul diagram dan menempelkannya
 ---
 
 ## 1. Use Case Diagram
+
 Diagram ini menggambarkan aktor yang berinteraksi dengan sistem dan fungsi-fungsi utama (Use Cases) yang ada dalam sistem, termasuk integrasi ke Python ML Engine.
 
 ```mermaid
@@ -28,7 +29,7 @@ graph TD
         UC_Dashboard(Lihat Ringkasan & Rekomendasi Restock)
         UC_Laporan(Lihat Laporan & Prediksi Penjualan)
         UC_Export(Export Data & Prediksi ke Excel)
-        
+
         UC_Train(Pelatihan Model RF & XGBoost)
         UC_Predict(Generate Prediksi 7 Hari ke Depan)
     end
@@ -43,10 +44,10 @@ graph TD
     Admin --> UC_Dashboard
     Admin --> UC_Laporan
     Admin --> UC_Export
-    
+
     %% Relasi Aktor Laravel Scheduler
     Scheduler --> UC_Train
-    
+
     %% Relasi Aktor Python ML Engine
     UC_Train -.-> MLEngine
     MLEngine --> UC_Predict
@@ -57,30 +58,49 @@ graph TD
 ---
 
 ## 2. Activity Diagram
+
 Di bawah ini adalah dua Activity Diagram yang mewakili dua alur kerja terpenting dalam aplikasi.
 
 ### A. Alur Transaksi Penjualan & Pemotongan Stok
+
 Menggambarkan alur kasir menginput transaksi penjualan hingga stok terpotong secara otomatis.
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Mulai
-    Mulai --> InputTransaksi: Admin/Kasir input data transaksi (atau import Excel)
-    InputTransaksi --> ValidasiStok: Cek ketersediaan stok produk
+    state "Admin / Kasir" as User {
+        [*] --> InputTransaksi
+        InputTransaksi: 1. Input Data Transaksi (atau Import Excel)
+
+        TampilkanError: 2. Terima Peringatan Stok Tidak Cukup
+
+        CetakStruk: 3. Cetak Struk (Opsional)
+    }
+
+    state "Sistem" as Sistem {
+        CekStok: 1. Cek Ketersediaan Stok Produk
+        SimpanDB: 2. Simpan Transaksi & TransaksiDetail ke Database
+        KurangiStok: 3. Kurangi Stok Produk Otomatis
+        SelesaiTransaksi: 4. Transaksi Berhasil Disimpan
+    }
+
+    %% Transisi / Alur
+    InputTransaksi --> CekStok
+
     state ValidasiStok <<choice>>
-    ValidasiStok --> StokCukup : Stok >= Jumlah Beli
-    ValidasiStok --> StokKurang : Stok < Jumlah Beli
-    
-    StokKurang --> TampilkanError: Tampilkan peringatan stok tidak cukup
+    CekStok --> ValidasiStok
+
+    ValidasiStok --> TampilkanError: Stok < Jumlah Beli
     TampilkanError --> InputTransaksi
-    
-    StokCukup --> SimpanTransaksi: Simpan Transaksi & TransaksiDetail ke Database
-    SimpanTransaksi --> KurangiStok: Kurangi stok Produk otomatis
-    KurangiStok --> SelesaiTransaksi: Berhasil disimpan & cetak struk (opsional)
-    SelesaiTransaksi --> [*]
+
+    ValidasiStok --> SimpanDB: Stok >= Jumlah Beli
+    SimpanDB --> KurangiStok
+    KurangiStok --> SelesaiTransaksi
+    SelesaiTransaksi --> CetakStruk
+    CetakStruk --> [*]
 ```
 
 ### B. Alur Pelatihan Model (Training) & Prediksi Penjualan AI
+
 Menggambarkan alur bagaimana sistem secara otomatis memicu Python Engine setiap tengah malam (00:00) menggunakan Scheduler/Cron Job untuk melatih model Random Forest & XGBoost dan membuat prediksi 7 hari ke depan.
 
 ```mermaid
@@ -94,7 +114,7 @@ stateDiagram-v2
     HitungMAE --> SimpanModel: Simpan model yang terlatih (.pkl / .json)
     SimpanModel --> ResponseSukses: Python kirim status sukses & MAE ke Laravel
     ResponseSukses --> TriggerPredictionJob: Laravel dispatch GeneratePredictionJob (7 Hari ke depan)
-    
+
     state GeneratePredictionJob {
         [*] --> LoopProduk: Iterasi setiap produk & target hari (t+1 s/d t+7)
         LoopProduk --> POSTPredict: Laravel kirim POST /api/predict dengan parameter fitur
@@ -105,7 +125,7 @@ stateDiagram-v2
         CekIterasi --> LoopProduk: Belum
         CekIterasi --> SelesaiLoop: Ya
     }
-    
+
     GeneratePredictionJob --> UpdateUI: Dashboard & Laporan menampilkan grafik perbandingan prediksi & rekomendasi restock terbaru
     UpdateUI --> [*]
 ```
@@ -113,6 +133,7 @@ stateDiagram-v2
 ---
 
 ## 3. Sequence Diagram
+
 Sequence diagram ini menggambarkan interaksi antar objek dalam sistem dari waktu ke waktu.
 
 ### A. Sequence Diagram: Pencatatan Transaksi Penjualan
@@ -130,32 +151,32 @@ sequenceDiagram
     Admin->>View: Input produk & kuantitas, klik Simpan
     View->>Ctrl: POST /admin/transaksi (data transaksi)
     activate Ctrl
-    
+
     Ctrl->>ModelP: FindOrFail(produk_id)
     activate ModelP
     ModelP-->>Ctrl: Data Produk (Stok, Harga)
     deactivate ModelP
-    
+
     alt Stok < Kuantitas Beli
         Ctrl-->>View: Redirect back dengan error "Stok tidak mencukupi"
         View-->>Admin: Tampilkan notifikasi error stok
     else Stok >= Kuantitas Beli
         Ctrl->>DB: Start DB Transaction
-        
+
         Ctrl->>ModelT: Create Transaksi (total, keuntungan, tanggal, dll)
         activate ModelT
         ModelT->>DB: INSERT INTO transaksi
         ModelT-->>Ctrl: Transaksi ID
         deactivate ModelT
-        
+
         Ctrl->>DB: INSERT INTO transaksi_detail (transaksi_id, produk_id, qty, subtotal, dll)
-        
+
         Ctrl->>ModelP: Update stok (stok = stok - qty)
         activate ModelP
         ModelP->>DB: UPDATE produk SET stok = ...
         ModelP-->>Ctrl: Success
         deactivate ModelP
-        
+
         Ctrl->>DB: Commit DB Transaction
         Ctrl-->>View: Redirect ke Indeks Transaksi dengan Flash Message Sukses
         deactivate Ctrl
@@ -178,7 +199,7 @@ sequenceDiagram
     activate JobTrain
     JobTrain->>DB: Ambil API URL dari tabel Website (Settings)
     DB-->>JobTrain: API URL (contoh: http://127.0.0.1:5000)
-    
+
     JobTrain->>PyAPI: POST /api/train
     activate PyAPI
     Note over PyAPI: Python membaca data historis dari database MySQL untuk training
@@ -187,11 +208,11 @@ sequenceDiagram
     Note over PyAPI: Melakukan preprocessing, training Random Forest & XGBoost, dan hitung MAE
     PyAPI-->>JobTrain: HTTP 200 {status: success, mae_rf: ..., mae_xgb: ...}
     deactivate PyAPI
-    
+
     JobTrain->>JobPred: Dispatch GeneratePredictionJob
     deactivate JobTrain
     activate JobPred
-    
+
     loop Setiap Produk & Hari ke 1-7
         JobPred->>PyAPI: POST /api/predict {produk_id, tanggal, features...}
         activate PyAPI
@@ -200,7 +221,7 @@ sequenceDiagram
         deactivate PyAPI
         JobPred->>DB: INSERT/UPDATE ke tabel 'prediksi_penjualan'
     end
-    
+
     JobPred->>DB: Selesai. Update status & hasil prediksi terbaru
     deactivate JobPred
 ```
@@ -208,6 +229,7 @@ sequenceDiagram
 ---
 
 ## 4. Class Diagram
+
 Class diagram ini memetakan kelas-kelas Model Eloquent di Laravel beserta relasi database (ORM) yang digunakan pada aplikasi Toko Sembako Eli.
 
 ```mermaid
@@ -315,9 +337,11 @@ classDiagram
 ---
 
 ## 5. Data Flow Diagram (DFD)
-Mermaid.js menggambar DFD menggunakan format Flowchart (`graph`), yang secara visual memisahkan *Entities* (persegi), *Processes* (lingkaran), dan *Data Stores* (silinder/database).
+
+Mermaid.js menggambar DFD menggunakan format Flowchart (`graph`), yang secara visual memisahkan _Entities_ (persegi), _Processes_ (lingkaran), dan _Data Stores_ (silinder/database).
 
 ### A. DFD Level 0 (Context Diagram)
+
 Context Diagram menunjukkan interaksi batas luar sistem dengan entitas eksternal (Admin, Laravel Scheduler, dan Python ML Engine).
 
 ```mermaid
@@ -349,7 +373,8 @@ graph TD
 ```
 
 ### B. DFD Level 1
-DFD Level 1 memecah proses utama menjadi sub-proses detail serta menunjukkan penyimpanan data (*Data Store*).
+
+DFD Level 1 memecah proses utama menjadi sub-proses detail serta menunjukkan penyimpanan data (_Data Store_).
 
 ```mermaid
 graph TD

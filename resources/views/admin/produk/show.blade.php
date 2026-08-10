@@ -152,7 +152,8 @@
                     <!-- Tabel Detail Hasil Tebakan per Tanggal -->
                     <div class="table-responsive mt-4">
                         <h5 class="font-bold mb-3">Detail Angka Prediksi Penjualan</h5>
-                        <table class="table table-striped table-hover align-middle table-bordered text-nowrap">
+                        <table id="tabelPrediksi"
+                            class="table table-striped table-hover align-middle table-bordered text-nowrap">
                             <thead>
                                 <tr>
                                     <th>Tanggal Target</th>
@@ -262,6 +263,12 @@
                 $('#riwayatStokTables').DataTable({
                     "language": {
                         "emptyTable": "Belum ada riwayat penambahan stok untuk produk ini."
+                    }
+                });
+
+                $('#tabelPrediksi').DataTable({
+                    "language": {
+                        "emptyTable": "Belum ada data prediksi untuk produk ini."
                     }
                 });
             }

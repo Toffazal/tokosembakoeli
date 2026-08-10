@@ -147,9 +147,9 @@ class ProdukController extends Controller
     public function show(string $id)
     {
         $produk = Produk::with(['kategori', 'prediksiPenjualan' => function ($query) {
-            $query->orderBy('tanggal_prediksi', 'asc');
+            $query->orderBy('tanggal_prediksi', 'desc')->limit(50);
         }, 'riwayatStok' => function ($query) {
-            $query->latest();
+            $query->latest()->limit(50);
         }])->findOrFail($id);
 
         $prediksi = $produk->prediksiPenjualan;

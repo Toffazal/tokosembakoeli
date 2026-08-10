@@ -16,7 +16,7 @@
     </div>
 
     <!-- Ringkasan Stat Cards -->
-    <div class="row mb-4">
+    <div class="row">
         <div class="col-md-3 col-sm-6 mb-2cd ../ mb-md-0">
             <div class="white-box border-start border-primary border-4 rounded">
                 <div class="d-flex justify-content-between align-items-center">
@@ -76,7 +76,7 @@
 
     <!-- Peringatan Sistem ML (Restock Recommendation) -->
     @if (count($rekomendasiRestock) > 0)
-        <div class="row mb-4">
+        <div class="row">
             <div class="col-12">
                 <div class="alert alert-danger border-0 shadow-sm rounded-3">
                     <h5 class="alert-heading font-bold d-flex align-items-center">
@@ -115,7 +115,7 @@
     @endif
 
     <!-- Grafik Utama Prediksi Penjualan -->
-    <div class="row mb-4">
+    <div class="row">
         <div class="col-12">
             <div class="white-box">
                 <div class="d-flex justify-content-between align-items-center mb-3">
@@ -145,7 +145,7 @@
     </div>
 
     <!-- Row untuk Chart Kesehatan Stok & Kontribusi Kategori -->
-    <div class="row mb-4">
+    <div class="row">
         <!-- Kesehatan Stok (Doughnut Chart) -->
         <div class="col-md-6 mb-3 mb-md-0">
             <div class="white-box" style="height: 100%;">
@@ -172,7 +172,8 @@
                     <div class="text-center py-5">
                         <i class="fas fa-percentage fa-3x text-muted mb-3"></i>
                         <h5 class="text-muted">Belum ada data penjualan tercatat.</h5>
-                        <p class="text-muted">Lakukan transaksi penjualan terlebih dahulu untuk melihat grafik kontribusi.</p>
+                        <p class="text-muted">Lakukan transaksi penjualan terlebih dahulu untuk melihat grafik kontribusi.
+                        </p>
                     </div>
                 @endif
             </div>
@@ -180,7 +181,7 @@
     </div>
 
     <!-- Tabel Monitoring Stok Kritis -->
-    <div class="row">
+    <div class="row mt-4">
         <div class="col-12">
             <div class="white-box">
                 <h4 class="font-bold text-dark mb-3">
@@ -321,7 +322,7 @@
             // 3. Chart Kontribusi Omset Kategori (Pie Chart)
             const catLabels = {!! json_encode($catLabels) !!};
             const catData = {!! json_encode($catData) !!};
-            
+
             if (catLabels.length > 0) {
                 const ctxCat = document.getElementById('categorySalesChart').getContext('2d');
                 new Chart(ctxCat, {
@@ -352,7 +353,8 @@
                                             label += ': ';
                                         }
                                         if (context.parsed !== null) {
-                                            label += 'Rp' + new Intl.NumberFormat('id-ID').format(context.parsed);
+                                            label += 'Rp' + new Intl.NumberFormat('id-ID').format(
+                                                context.parsed);
                                         }
                                         return label;
                                     }
