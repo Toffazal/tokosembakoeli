@@ -16,6 +16,7 @@ use PhpOffice\PhpSpreadsheet\Chart\DataSeriesValues;
 use PhpOffice\PhpSpreadsheet\Chart\Legend;
 use PhpOffice\PhpSpreadsheet\Chart\PlotArea;
 use PhpOffice\PhpSpreadsheet\Chart\Title;
+use PhpOffice\PhpSpreadsheet\Shared\Date as ExcelDate;
 
 class TransaksiService
 {
@@ -90,6 +91,55 @@ class TransaksiService
         exit;
     }
 
+
+    private function parseTanggalExcel($value)
+    {
+        if ($value === null || $value === '') {
+            throw new \Exception("Tanggal kosong.");
+        }
+
+        // Kasus 1: Excel serial date number (angka)
+        if (is_numeric($value)) {
+            try {
+                $dateObj = ExcelDate::excelToDateTimeObject($value);
+                return Carbon::instance($dateObj);
+            } catch (\Exception $e) {
+                throw new \Exception("Gagal parse serial date Excel: '{$value}'");
+            }
+        }
+
+        $value = trim($value);
+
+        // Kasus 2 & 3: normalisasi '/' jadi '-' supaya satu alur parsing
+        $normalized = str_replace('/', '-', $value);
+
+        $formats = ['Y-m-d', 'Y-m-d H:i:s', 'd-m-Y'];
+        foreach ($formats as $format) {
+            $date = \DateTime::createFromFormat($format, $normalized);
+
+            if ($date === false) {
+                continue;
+            }
+
+            $errors = \DateTime::getLastErrors();
+
+            // getLastErrors() bisa return false (tidak ada error tracking) — anggap valid
+            $isValid = ($errors === false)
+                || ($errors['warning_count'] === 0 && $errors['error_count'] === 0);
+
+            if ($isValid) {
+                return Carbon::instance($date);
+            }
+        }
+
+        // Fallback terakhir
+        try {
+            return Carbon::parse($normalized);
+        } catch (\Exception $e) {
+            throw new \Exception("Format tanggal tidak dikenali: '{$value}'");
+        }
+    }
+
     /**
      * Import transactions from Excel.
      */
@@ -116,7 +166,7 @@ class TransaksiService
                 continue;
             }
 
-            $tanggal = trim($row[0]);
+            $tanggal = $this->parseTanggalExcel($row[0]);
             $kodeTransaksi = trim($row[1]);
             $produkNama = trim($row[2]);
             $qty = (float)$row[3];
@@ -184,7 +234,7 @@ class TransaksiService
                 }
 
                 // Helper to get Indonesian day
-                $dateObj = Carbon::parse($tData['tanggal']);
+                $dateObj = $tData['tanggal'];
                 $daysMap = [
                     'Sunday' => 'Minggu',
                     'Monday' => 'Senin',
@@ -199,6 +249,8 @@ class TransaksiService
                 $transaksi = new Transaksi();
                 $transaksi->kode_transaksi = $kode;
                 $transaksi->tanggal = $dateObj;
+                $transaksi->bulan = $dateObj->month;
+                $transaksi->tahun = $dateObj->year;
                 $transaksi->hari = $hariIndo;
                 $transaksi->bayar = $tData['bayar'];
                 $transaksi->kembalian = $tData['kembalian'];

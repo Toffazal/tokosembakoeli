@@ -50,12 +50,19 @@ class DashboardController extends Controller
         }
 
         // 4. Data Chart Agregasi Total Prediksi Penjualan Seluruh Produk Per Tanggal
-        $chartAgregasi = PrediksiPenjualan::select(
+        $latestPrediksiDate = PrediksiPenjualan::max('tanggal_prediksi');
+        $chartAgregasiQuery = PrediksiPenjualan::select(
             'tanggal_prediksi',
             DB::raw('SUM(prediksi_rf) as total_rf'),
             DB::raw('SUM(prediksi_xgb) as total_xgb')
-        )
-            ->groupBy('tanggal_prediksi')
+        );
+
+        if ($latestPrediksiDate) {
+            $startDate = \Carbon\Carbon::parse($latestPrediksiDate)->subDays(13);
+            $chartAgregasiQuery->whereDate('tanggal_prediksi', '>=', $startDate);
+        }
+
+        $chartAgregasi = $chartAgregasiQuery->groupBy('tanggal_prediksi')
             ->orderBy('tanggal_prediksi', 'asc')
             ->get();
 
