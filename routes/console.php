@@ -30,9 +30,7 @@ try {
 Schedule::job(new TrainModelJob)->dailyAt($jadwalTraining);
 
 // Menjalankan queue worker setiap menit untuk memproses job dalam antrean
-// --stop-when-empty: Worker berhenti otomatis setelah antrean kosong
 // withoutOverlapping: Mencegah duplicate process jika job sebelumnya masih berjalan
-Schedule::command('queue:work --stop-when-empty')
+Schedule::command('queue:work --max-time=58 --timeout=300')
     ->everyMinute()
     ->withoutOverlapping();
-
