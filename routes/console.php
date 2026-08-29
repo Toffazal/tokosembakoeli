@@ -10,7 +10,4 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 // Dijalankan setiap hari jam 00:00 (Tengah Malam)
-Schedule::job(new TrainModelJob)->dailyAt('00:00');
-
-// Dijalankan setiap menit untuk uji coba
-// Schedule::job(new TrainModelJob)->everyMinute();
+Schedule::job(new TrainModelJob)->dailyAt('23:25');
