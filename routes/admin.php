@@ -6,10 +6,15 @@ use App\Http\Controllers\Admin\ProdukController;
 use App\Http\Controllers\Admin\TransaksiController;
 use App\Http\Controllers\Admin\WebsiteController;
 use App\Http\Controllers\Admin\LaporanController;
+use App\Http\Controllers\Admin\TrainingModelController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth', 'role:admin'])->group(function () {
     Route::get('/admin', [DashboardController::class, 'index'])->name('admin');
+
+    Route::post('/admin/training/run', [TrainingModelController::class, 'runManualTraining'])->name('admin.training.run');
+    Route::get('/admin/training/status', [TrainingModelController::class, 'checkStatus'])->name('admin.training.status');
+    Route::resource('/admin/training', TrainingModelController::class)->names('admin.training');
 
     Route::resource('/admin/kategori', KategoriController::class)->names('admin.kategori');
 

@@ -17,5 +17,6 @@ class Website extends Model
         'icon',
         'logo',
         'api',
+        'jadwal_training',
     ];
 }

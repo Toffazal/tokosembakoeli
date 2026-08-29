@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Models\Produk;
+use App\Models\RiwayatTraining;
 use Carbon\Carbon;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -17,11 +18,16 @@ class GeneratePredictionJob implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
-    public $timeout = 300;
+    public $timeout = 120;
 
-    public function __construct()
+    protected ?int $riwayatId;
+
+    /**
+     * @param int|null $riwayatId ID riwayat training terkait (opsional)
+     */
+    public function __construct(?int $riwayatId = null)
     {
-        //
+        $this->riwayatId = $riwayatId;
     }
 
     public function handle(): void
@@ -43,18 +49,14 @@ class GeneratePredictionJob implements ShouldQueue
         }
 
         $hariPrediksi = 7;
-        Log::info("ML Engine: Memproses {$produks->count()} produk untuk {$hariPrediksi} hari ke depan.");
-
-        $sukses = 0;
-        $gagal = 0;
+        $items = [];
 
         foreach ($produks as $produk) {
             for ($i = 1; $i <= $hariPrediksi; $i++) {
                 $targetDate = Carbon::now()->addDays($i);
-
-                $payload = [
-                    'produk_id'        => $produk->id,
-                    'tanggal_prediksi' => $targetDate->format('Y-m-d'),
+                $items[] = [
+                    'produk_id'         => $produk->id,
+                    'tanggal_prediksi'  => $targetDate->format('Y-m-d'),
                     'is_weekend'        => $targetDate->isWeekend() ? 1 : 0,
                     'is_libur_nasional' => 0,
                     'is_ramadhan'       => 0,
@@ -62,30 +64,46 @@ class GeneratePredictionJob implements ShouldQueue
                     'is_idul_adha'      => 0,
                     'is_tahun_baru'     => 0,
                 ];
-
-                try {
-                    $response = Http::timeout(60)->post("{$baseUrl}/api/predict", $payload);
-
-                    if ($response->successful()) {
-                        $sukses++;
-                        Log::info("ML Engine SUCCESS: Prediksi Produk ID [{$produk->id}] - {$produk->nama} untuk tanggal {$targetDate->format('Y-m-d')} berhasil.", [
-                            'res' => $response->json()
-                        ]);
-                    } else {
-                        $gagal++;
-                        Log::error("ML Engine FAILED: Gagal prediksi Produk ID [{$produk->id}] tanggal {$targetDate->format('Y-m-d')}", [
-                            'status_code' => $response->status(),
-                            'response'    => $response->body()
-                        ]);
-                    }
-                } catch (\Exception $e) {
-                    $gagal++;
-                    Log::error("ML Engine EXCEPTION pada Produk ID [{$produk->id}]: " . $e->getMessage());
-                }
             }
         }
 
-        Log::info("ML Engine STATS: Selesai. Total Sukses: {$sukses}, Total Gagal: {$gagal}");
+        Log::info('ML Engine: Mengirim ' . count($items) . ' prediksi sekaligus lewat /api/predict/batch.');
+
+        try {
+            $response = Http::timeout(120)->post("{$baseUrl}/api/predict/batch", [
+                'items' => $items,
+            ]);
+
+            if ($response->successful()) {
+                $data = $response->json();
+                Log::info('ML Engine SUCCESS: Batch prediksi berhasil.', [
+                    'jumlah_hasil' => $data['count'] ?? null,
+                ]);
+
+                // Simpan snapshot payload hasil prediksi ke riwayat training jika ada
+                if ($this->riwayatId) {
+                    $riwayat = RiwayatTraining::find($this->riwayatId);
+                    if ($riwayat) {
+                        $riwayat->update([
+                            'prediksi_payload' => [
+                                'total_item_prediksi' => count($items),
+                                'batch_status'        => 'success',
+                                'response_count'      => $data['count'] ?? count($items),
+                                'timestamp'           => now()->toDateTimeString(),
+                            ],
+                        ]);
+                    }
+                }
+            } else {
+                Log::error('ML Engine FAILED: Batch prediksi gagal.', [
+                    'status_code'   => $response->status(),
+                    'response_body' => $response->body(),
+                ]);
+            }
+        } catch (\Exception $e) {
+            Log::error('ML Engine EXCEPTION saat batch prediksi: ' . $e->getMessage());
+        }
+
         Log::info('==== [END] GENERATE PREDICTION JOB ====');
     }
 }

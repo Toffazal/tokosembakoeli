@@ -31,20 +31,40 @@
                 </div>
 
                 <div class="col-md-6 mb-3">
+                    <label class="form-label">URL API Machine Learning (Python)</label>
+                    <input type="url" name="api" class="form-control"
+                        value="{{ old('api', $website->api ?? '') }}"
+                        placeholder="Contoh: http://127.0.0.1:5000">
+                    <small class="text-muted">Endpoint service API Python untuk training & prediksi penjualan.</small>
+                </div>
+
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Jadwal Training Model Otomatis (WIB)</label>
+                    <input type="time" name="jadwal_training" class="form-control"
+                        value="{{ old('jadwal_training', $website->jadwal_training ?? '00:00') }}"
+                        required>
+                    <small class="text-muted">Format jam:menit (24 jam). Default: 00:00 (Tengah Malam).</small>
+                </div>
+
+                <div class="col-md-6 mb-3">
                     <label class="form-label">Icon Website</label><br>
                     <input type="file" name="icon" class="form-control mb-2">
-                    <small class="text-muted d-block mb-3">Format file yang diperbolehkan: jpeg, png, jpg, ico, webp (Maks. 1MB)</small>
+                    <small class="text-muted d-block mb-3">Format file yang diperbolehkan: jpeg, png, jpg, ico, webp (Maks.
+                        1MB)</small>
                     @if (!empty($website->icon))
-                        <img src="{{ asset('img/' . $website->icon) }}" alt="Icon" width="50" class="border p-1 bg-light rounded">
+                        <img src="{{ asset('img/' . $website->icon) }}" alt="Icon" width="50"
+                            class="border p-1 bg-light rounded">
                     @endif
                 </div>
 
                 <div class="col-md-6 mb-3">
                     <label class="form-label">Logo Website</label><br>
                     <input type="file" name="logo" class="form-control mb-2">
-                    <small class="text-muted d-block mb-3">Format file yang diperbolehkan: jpeg, png, jpg, webp (Maks. 2MB)</small>
+                    <small class="text-muted d-block mb-3">Format file yang diperbolehkan: jpeg, png, jpg, webp (Maks.
+                        2MB)</small>
                     @if (!empty($website->logo))
-                        <img src="{{ asset('img/' . $website->logo) }}" alt="Logo" width="100" class="border p-1 bg-light rounded">
+                        <img src="{{ asset('img/' . $website->logo) }}" alt="Logo" width="100"
+                            class="border p-1 bg-light rounded">
                     @endif
                 </div>
             </div>

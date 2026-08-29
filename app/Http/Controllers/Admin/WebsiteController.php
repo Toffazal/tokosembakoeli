@@ -26,12 +26,14 @@ class WebsiteController extends Controller
         $website = Website::firstOrFail();
 
         $validated = $request->validate([
-            'nama'      => 'required|string|max:255',
-            'deskripsi' => 'required|string',
-            'keyword'   => 'required|string',
-            'alamat'    => 'required|string',
-            'icon'      => 'nullable|image|mimes:jpeg,png,jpg,ico,webp|max:1024',
-            'logo'      => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
+            'nama'            => 'required|string|max:255',
+            'deskripsi'       => 'required|string',
+            'keyword'         => 'required|string',
+            'alamat'          => 'required|string',
+            'api'             => 'nullable|string|max:255',
+            'jadwal_training' => 'nullable|string|max:10',
+            'icon'            => 'nullable|image|mimes:jpeg,png,jpg,ico,webp|max:1024',
+            'logo'            => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
         ]);
 
         if ($request->hasFile('icon')) {

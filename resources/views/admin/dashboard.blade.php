@@ -82,7 +82,8 @@
                     <h5 class="alert-heading font-bold d-flex align-items-center">
                         <i class="fas fa-exclamation-triangle fa-lg me-2"></i> PERINGATAN REORDER POINT (SISTEM AI)
                     </h5>
-                    <p class="mb-2">Berdasarkan hasil kalkulasi algoritma **Random Forest** dan **XGBoost**, beberapa
+                    <p class="mb-2">Berdasarkan hasil kalkulasi algoritma <b>Random Forest</b> dan <b>XGBoost</b>,
+                        beberapa
                         produk diprediksi akan mengalami kelangkaan stok dalam waktu dekat:</p>
                     <div class="table-responsive bg-white rounded p-2 text-dark">
                         <table class="table table-sm table-hover mb-0 align-middle">

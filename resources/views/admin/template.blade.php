@@ -128,6 +128,13 @@
                         </li>
                         <li class="sidebar-item">
                             <a class="sidebar-link waves-effect waves-dark sidebar-link"
+                                href="{{ route('admin.training.index') }}" aria-expanded="false">
+                                <i class="fas fa-chart-line me-3" aria-hidden="true"></i>
+                                <span class="hide-menu">Training Model</span>
+                            </a>
+                        </li>
+                        <li class="sidebar-item">
+                            <a class="sidebar-link waves-effect waves-dark sidebar-link"
                                 href="{{ route('admin.kategori.index') }}" aria-expanded="false">
                                 <i class="fas fa-tags me-3" aria-hidden="true"></i>
                                 <span class="hide-menu">Kategori</span>
@@ -155,8 +162,8 @@
                             </a>
                         </li>
                         <li class="sidebar-item dropdown">
-                            <a class="sidebar-link waves-effect waves-dark sidebar-link dropdown-toggle" href="#"
-                                role="button" data-bs-toggle="dropdown" aria-expanded="false">
+                            <a class="sidebar-link waves-effect waves-dark sidebar-link dropdown-toggle"
+                                href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
                                 <i class="fas fa-cogs me-3" aria-hidden="true"></i>
                                 <span class="hide-menu me-2">Pengaturan</span>
                             </a>
