@@ -12,27 +12,33 @@ Anda dapat menyalin kode di bawah masing-masing judul diagram dan menempelkannya
 Diagram ini menggambarkan aktor yang berinteraksi dengan sistem dan fungsi-fungsi utama (Use Cases) yang ada dalam sistem, termasuk integrasi ke Python ML Engine.
 
 ```mermaid
-graph TD
-    %% Aktor
-    Admin((Admin / Kasir))
-    Scheduler((Laravel Scheduler))
-    MLEngine((Python ML Engine))
+graph LR
+    %% Aktor Utama (Kiri)
+    Admin((fa:fa-user Admin / Kasir))
 
-    %% Batasan Sistem
-    subgraph Sistem Toko Sembako Eli
-        UC_Login(Login & Kelola Profil)
-        UC_Kategori(Kelola Kategori Produk)
-        UC_Produk(Kelola Data Produk & Stok)
-        UC_Transaksi(Pencatatan Transaksi Penjualan)
-        UC_Import(Import Penjualan dari Excel)
-        UC_Cetak(Cetak Struk Transaksi)
-        UC_Dashboard(Lihat Ringkasan & Rekomendasi Restock)
-        UC_Laporan(Lihat Laporan & Prediksi Penjualan)
-        UC_Export(Export Data & Prediksi ke Excel)
+    %% Batasan Sistem & Pengelompokan Use Case
+    subgraph Sistem["Sistem Informasi Toko Sembako Eli"]
+        subgraph Modul_Operasional["1. Operasional & Master Data"]
+            UC_Login(Login & Profil)
+            UC_Kategori(Kelola Kategori)
+            UC_Produk(Kelola Produk & Stok)
+            UC_Transaksi(Pencatatan Transaksi)
+            UC_Import(Import Excel Transaksi)
+            UC_Cetak(Cetak Struk)
+        end
 
-        UC_Train(Pelatihan Model RF & XGBoost)
-        UC_Predict(Generate Prediksi 7 Hari ke Depan)
+        subgraph Modul_AI["2. Machine Learning & Laporan"]
+            UC_Train(Pelatihan Model RF & XGBoost)
+            UC_Predict(Generate Prediksi 7 Hari)
+            UC_Dashboard(Lihat Rekomendasi Restok)
+            UC_Laporan(Lihat Laporan & MAE)
+            UC_Export(Export Data & Laporan)
+        end
     end
+
+    %% Aktor Sistem & Service Eksternal (Kanan)
+    Scheduler((fa:fa-clock Laravel Scheduler))
+    MLEngine((fa:fa-robot Python ML Engine))
 
     %% Relasi Aktor Admin
     Admin --> UC_Login
@@ -41,15 +47,14 @@ graph TD
     Admin --> UC_Transaksi
     Admin --> UC_Import
     Admin --> UC_Cetak
+    Admin --> UC_Train
     Admin --> UC_Dashboard
     Admin --> UC_Laporan
     Admin --> UC_Export
 
-    %% Relasi Aktor Laravel Scheduler
+    %% Relasi Scheduler & Python ML Engine
     Scheduler --> UC_Train
-
-    %% Relasi Aktor Python ML Engine
-    UC_Train -.-> MLEngine
+    UC_Train <--> MLEngine
     MLEngine --> UC_Predict
     UC_Predict -.-> UC_Dashboard
     UC_Predict -.-> UC_Laporan
@@ -101,33 +106,36 @@ stateDiagram-v2
 
 ### B. Alur Pelatihan Model (Training) & Prediksi Penjualan AI
 
-Menggambarkan alur bagaimana sistem secara otomatis memicu Python Engine setiap tengah malam (00:00) menggunakan Scheduler/Cron Job untuk melatih model Random Forest & XGBoost dan membuat prediksi 7 hari ke depan.
+Menggambarkan alur pelatihan model Machine Learning (Random Forest & XGBoost) yang dipicu secara otomatis (Scheduler/Cron Job) atau manual oleh Admin, dilanjutkan dengan batch inferensi prediksi penjualan 7 hari ke depan.
 
 ```mermaid
 stateDiagram-v2
-    [*] --> WaktuTengahMalam: Pukul 00:00 (Tengah Malam)
-    WaktuTengahMalam --> HubungiPythonAPI: Laravel Scheduler memicu TrainModelJob (POST /api/train)
-    HubungiPythonAPI --> AmbilDataMySQL: Python ML Engine membaca data transaksi & produk dari MySQL
-    AmbilDataMySQL --> PreprocessingData: Preprocessing data & Feature Engineering (is_weekend, hari raya, dll)
-    PreprocessingData --> TrainingModel: Training model Random Forest & XGBoost secara parallel
-    TrainingModel --> HitungMAE: Evaluasi performa model & hitung nilai MAE (Mean Absolute Error)
-    HitungMAE --> SimpanModel: Simpan model yang terlatih (.pkl / .json)
-    SimpanModel --> ResponseSukses: Python kirim status sukses & MAE ke Laravel
-    ResponseSukses --> TriggerPredictionJob: Laravel dispatch GeneratePredictionJob (7 Hari ke depan)
+    direction LR
 
-    state GeneratePredictionJob {
-        [*] --> LoopProduk: Iterasi setiap produk & target hari (t+1 s/d t+7)
-        LoopProduk --> POSTPredict: Laravel kirim POST /api/predict dengan parameter fitur
-        POSTPredict --> PythonPredict: Python Engine menghitung nilai prediksi dengan RF & XGBoost
-        PythonPredict --> SimpanPrediksi: Simpan hasil prediksi & MAE terbaru ke tabel 'prediksi_penjualan'
-        SimpanPrediksi --> CekIterasi: Semua produk & hari selesai?
-        state CekIterasi <<choice>>
-        CekIterasi --> LoopProduk: Belum
-        CekIterasi --> SelesaiLoop: Ya
+    state "1. Fase Pelatihan Model (Training)" as PhaseTraining {
+        direction TB
+        [*] --> PemicuTraining: Jadwal Cron / Manual Admin
+        PemicuTraining --> KirimRequestJob: Laravel dispatch TrainModelJob (POST /api/train)
+        KirimRequestJob --> TarikDataFeature: Python ML ambil data transaksi & Feature Engineering
+        TarikDataFeature --> LatihModel: Training model Random Forest & XGBoost
+        LatihModel --> EvaluasiModel: Hitung skor MAE & tentukan model terbaik
+        EvaluasiModel --> SimpanModelRiwayat: Simpan file model (.pkl) & log riwayat training
+        SimpanModelRiwayat --> [*]
     }
 
-    GeneratePredictionJob --> UpdateUI: Dashboard & Laporan menampilkan grafik perbandingan prediksi & rekomendasi restock terbaru
-    UpdateUI --> [*]
+    state "2. Fase Prediksi Penjualan (Inference)" as PhaseInference {
+        direction TB
+        [*] --> TriggerBatchPrediksi: Laravel dispatch GeneratePredictionJob (7 Hari)
+        TriggerBatchPrediksi --> KirimBatchPredict: Request POST /api/predict/batch
+        KirimBatchPredict --> HitungEstimasi: Engine hitung prediksi per produk (t+1 s/d t+7)
+        HitungEstimasi --> SimpanTabelPrediksi: Simpan hasil ke tabel 'prediksi_penjualan'
+        SimpanTabelPrediksi --> UpdateTampilan: Perbarui grafik dashboard & rekomendasi restok
+        UpdateTampilan --> [*]
+    }
+
+    [*] --> PhaseTraining
+    PhaseTraining --> PhaseInference: Training Berhasil
+    PhaseInference --> [*]
 ```
 
 ---
@@ -139,61 +147,50 @@ Sequence diagram ini menggambarkan interaksi antar objek dalam sistem dari waktu
 ### A. Sequence Diagram: Pencatatan Transaksi Penjualan
 
 ```mermaid
+%%{init: {'theme': 'default', 'themeVariables': { 'fontSize': '15px', 'actorFontSize': '15px', 'messageFontSize': '14px', 'noteFontSize': '14px' }}}%%
 sequenceDiagram
     autonumber
-    actor Admin as Admin/Kasir
-    participant View as Blade View (Form Transaksi)
+    actor Admin as Admin / Kasir
+    participant View as Form Transaksi
     participant Ctrl as TransaksiController
-    participant ModelP as Produk (Model)
-    participant ModelT as Transaksi (Model)
-    participant DB as Database (MySQL)
+    participant DB as Model & Database
 
-    Admin->>View: Input produk & kuantitas, klik Simpan
-    View->>Ctrl: POST /admin/transaksi (data transaksi)
+    Admin->>View: Input Produk & Jumlah, Klik Simpan
+    View->>Ctrl: POST /admin/transaksi
     activate Ctrl
 
-    Ctrl->>ModelP: FindOrFail(produk_id)
-    activate ModelP
-    ModelP-->>Ctrl: Data Produk (Stok, Harga)
-    deactivate ModelP
+    Ctrl->>DB: Cek Ketersediaan Stok (produk_id)
+    activate DB
+    DB-->>Ctrl: Data Stok & Harga Produk
+    deactivate DB
 
-    alt Stok < Kuantitas Beli
-        Ctrl-->>View: Redirect back dengan error "Stok tidak mencukupi"
-        View-->>Admin: Tampilkan notifikasi error stok
-    else Stok >= Kuantitas Beli
-        Ctrl->>DB: Start DB Transaction
+    alt Stok Kurang (< Qty Beli)
+        Ctrl-->>View: Error: "Stok tidak mencukupi"
+        View-->>Admin: Tampilkan Notifikasi Gagal
+    else Stok Cukup (>= Qty Beli)
+        Ctrl->>DB: Simpan Header Transaksi & Detail
+        Ctrl->>DB: Kurangi Stok Produk (stok - qty)
+        activate DB
+        DB-->>Ctrl: Transaksi Berhasil Disimpan
+        deactivate DB
 
-        Ctrl->>ModelT: Create Transaksi (total, keuntungan, tanggal, dll)
-        activate ModelT
-        ModelT->>DB: INSERT INTO transaksi
-        ModelT-->>Ctrl: Transaksi ID
-        deactivate ModelT
-
-        Ctrl->>DB: INSERT INTO transaksi_detail (transaksi_id, produk_id, qty, subtotal, dll)
-
-        Ctrl->>ModelP: Update stok (stok = stok - qty)
-        activate ModelP
-        ModelP->>DB: UPDATE produk SET stok = ...
-        ModelP-->>Ctrl: Success
-        deactivate ModelP
-
-        Ctrl->>DB: Commit DB Transaction
-        Ctrl-->>View: Redirect ke Indeks Transaksi dengan Flash Message Sukses
+        Ctrl-->>View: Redirect dengan Pesan Sukses
         deactivate Ctrl
-        View-->>Admin: Tampilkan pesan sukses & opsi cetak struk/thermal
+        View-->>Admin: Tampilkan Pesan Sukses & Opsi Cetak Struk
     end
 ```
 
 ### B. Sequence Diagram: Pelatihan Model & Prediksi AI (Otomatis via Laravel Scheduler)
 
 ```mermaid
+%%{init: {'theme': 'default', 'themeVariables': { 'fontSize': '15px', 'actorFontSize': '15px', 'messageFontSize': '14px', 'noteFontSize': '14px' }}}%%
 sequenceDiagram
     autonumber
-    participant Cron as Laravel Scheduler (Cron)
-    participant JobTrain as TrainModelJob (Laravel)
-    participant PyAPI as Python ML Engine API
+    participant Cron as Laravel Scheduler
+    participant JobTrain as TrainModelJob
+    participant PyAPI as Python ML Engine
     participant DB as Database (MySQL)
-    participant JobPred as GeneratePredictionJob (Laravel)
+    participant JobPred as GeneratePredictionJob
 
     Cron->>JobTrain: Trigger otomatis setiap jam 00:00 (Tengah Malam)
     activate JobTrain
