@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Jobs\TrainModelJob;
+use App\Models\Kategori;
 use App\Models\Produk;
 use App\Models\Transaksi;
 use App\Models\PrediksiPenjualan;
@@ -83,6 +84,11 @@ class TrainingModelController extends Controller
             ->orderBy('produk_id', 'asc')
             ->paginate(15, ['*'], 'page_prediksi');
 
+        // 7. Ringkasan Dataset Penelitian, Analisis Faktor Kalender & Analitik ML
+        $datasetStats  = $this->getDatasetStats();
+        $calendarStats = $this->getCalendarFactorStats();
+        $mlAnalytics   = $this->extractMetricsAnalytics($latestTraining);
+
         return view('admin.training.index', [
             'title'                => 'Training Model AI (Random Forest & XGBoost)',
             'active'               => 'training',
@@ -101,6 +107,9 @@ class TrainingModelController extends Controller
             'cooldownRemaining'    => $cooldownRemaining,
             'riwayatTrainingList'  => $riwayatTrainingList,
             'prediksiList'         => $prediksiList,
+            'datasetStats'         => $datasetStats,
+            'calendarStats'        => $calendarStats,
+            'mlAnalytics'          => $mlAnalytics,
         ]);
     }
 
@@ -142,9 +151,10 @@ class TrainingModelController extends Controller
             }
         }
 
-        // 3. Dispatch Job Training Manual
+        // 3. Jalankan TrainModelJob secara langsung (hanya trigger POST /api/train async ~0.3s)
+        //    agar record riwayat_training langsung terbuat meski queue worker belum berjalan.
         try {
-            TrainModelJob::dispatch('manual', Auth::id());
+            TrainModelJob::dispatchSync('manual', Auth::id());
 
             return response()->json([
                 'status'  => 'success',
@@ -176,6 +186,8 @@ class TrainingModelController extends Controller
             }
         }
 
+        $mlAnalytics = $this->extractMetricsAnalytics($latest);
+
         return response()->json([
             'is_running'         => $isRunning,
             'cooldown_remaining' => $cooldownRemaining,
@@ -194,7 +206,107 @@ class TrainingModelController extends Controller
                 'mae_xgb'        => $latest->mae_xgb !== null ? number_format($latest->mae_xgb, 4) : '-',
                 'model_terbaik'  => $latest->model_terbaik ?? '-',
                 'pesan_error'    => $latest->pesan_error,
+                'ml_analytics'   => $mlAnalytics,
             ] : null,
         ]);
+    }
+
+    /**
+     * Ringkasan dataset historis untuk keperluan laporan & sidang.
+     */
+    private function getDatasetStats(): array
+    {
+        $minDate = Transaksi::min('tanggal');
+        $maxDate = Transaksi::max('tanggal');
+        $rentangHari = ($minDate && $maxDate)
+            ? Carbon::parse($minDate)->diffInDays(Carbon::parse($maxDate)) + 1
+            : 0;
+
+        $daftarKategori = Kategori::orderBy('nama')->pluck('nama')->toArray();
+        $contohProduk   = Produk::orderBy('id')->limit(6)->pluck('nama')->toArray();
+        $totalItem      = (float) DB::table('transaksi_detail')->sum('jumlah');
+
+        return [
+            'tanggal_awal'    => $minDate ? Carbon::parse($minDate)->translatedFormat('d M Y') : '-',
+            'tanggal_akhir'   => $maxDate ? Carbon::parse($maxDate)->translatedFormat('d M Y') : '-',
+            'rentang_hari'    => $rentangHari,
+            'total_transaksi' => Transaksi::count(),
+            'total_item'      => $totalItem,
+            'total_produk'    => Produk::count(),
+            'total_kategori'  => count($daftarKategori),
+            'daftar_kategori' => $daftarKategori,
+            'contoh_produk'   => $contohProduk,
+        ];
+    }
+
+    /**
+     * Analisis rata-rata penjualan berdasarkan faktor kalender (Akhir Pekan, Gajian, Hari Besar).
+     */
+    private function getCalendarFactorStats(): array
+    {
+        $calcAvg = function ($query) {
+            $count = (clone $query)->count();
+            $avgTotal = $count > 0 ? (float) (clone $query)->avg('total') : 0;
+            return ['jumlah_transaksi' => $count, 'rata_omset' => round($avgTotal, 0)];
+        };
+
+        $weekend    = $calcAvg(Transaksi::where('is_weekend', 1));
+        $weekday    = $calcAvg(Transaksi::where('is_weekend', 0));
+        $gajian     = $calcAvg(Transaksi::whereRaw('(DAY(tanggal) >= 25 OR DAY(tanggal) <= 5)'));
+        $nonGajian  = $calcAvg(Transaksi::whereRaw('(DAY(tanggal) > 5 AND DAY(tanggal) < 25)'));
+        $hariBesar  = $calcAvg(Transaksi::where(function ($q) {
+            $q->where('is_libur_nasional', 1)
+                ->orWhere('is_ramadhan', 1)
+                ->orWhere('is_idul_fitri', 1)
+                ->orWhere('is_idul_adha', 1)
+                ->orWhere('is_tahun_baru', 1);
+        }));
+        $hariBiasa  = $calcAvg(Transaksi::where('is_libur_nasional', 0)
+            ->where('is_ramadhan', 0)
+            ->where('is_idul_fitri', 0)
+            ->where('is_idul_adha', 0)
+            ->where('is_tahun_baru', 0));
+
+        return [
+            'weekend'    => $weekend,
+            'weekday'    => $weekday,
+            'gajian'     => $gajian,
+            'non_gajian' => $nonGajian,
+            'hari_besar' => $hariBesar,
+            'hari_biasa' => $hariBiasa,
+        ];
+    }
+
+    /**
+     * Mengekstrak split_info, training_time, dan feature_importance dari payload training terakhir
+     * atau fallback ke models/metrics.json pada Python API.
+     */
+    private function extractMetricsAnalytics(?RiwayatTraining $latest): array
+    {
+        $payload = $latest?->metrics_payload ?? [];
+        $result  = is_array($payload) ? ($payload['result'] ?? $payload) : [];
+
+        $splitInfo         = $result['split_info'] ?? ($payload['split_info'] ?? null);
+        $trainingTime      = $result['training_time'] ?? ($payload['training_time'] ?? null);
+        $featureImportance = $result['feature_importance'] ?? ($payload['feature_importance'] ?? null);
+
+        // Fallback baca langsung metrics.json jika riwayat belum menyimpan key baru
+        if (!$featureImportance || !$splitInfo || !$trainingTime) {
+            $localMetricsPath = base_path('../tokosembakoeli_api/models/metrics.json');
+            if (file_exists($localMetricsPath)) {
+                $json = json_decode(file_get_contents($localMetricsPath), true);
+                if (is_array($json)) {
+                    $splitInfo         = $splitInfo ?? ($json['split_info'] ?? null);
+                    $trainingTime      = $trainingTime ?? ($json['training_time'] ?? null);
+                    $featureImportance = $featureImportance ?? ($json['feature_importance'] ?? null);
+                }
+            }
+        }
+
+        return [
+            'split_info'         => $splitInfo,
+            'training_time'      => $trainingTime,
+            'feature_importance' => $featureImportance ?? [],
+        ];
     }
 }

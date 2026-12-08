@@ -119,14 +119,23 @@
     <div class="row">
         <div class="col-12">
             <div class="white-box">
-                <div class="d-flex justify-content-between align-items-center mb-3">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                     <div>
-                        <h4 class="font-bold text-dark m-0">Proyeksi Tren Penjualan Toko (Keseluruhan)</h4>
-                        <small class="text-muted">Perbandingan Hasil Agregasi Model Random Forest vs XGBoost</small>
+                        <h4 class="font-bold text-dark m-0">
+                            Proyeksi Tren Penjualan {{ $selectedProduk ? '(' . $selectedProduk->nama . ')' : 'Toko (Keseluruhan)' }}
+                        </h4>
+                        <small class="text-muted">Perbandingan Hasil Model Random Forest vs XGBoost</small>
                     </div>
-                    <span class="badge bg-primary text-white p-2">
-                        <i class="fas fa-brain me-1"></i> Machine Learning Engine
-                    </span>
+                    <form method="GET" action="{{ route('admin') }}" class="m-0">
+                        <select name="produk_id" id="filterProdukSelect" class="form-select form-select-sm" onchange="this.form.submit()">
+                            <option value="" {{ empty($selectedProdukId) ? 'selected' : '' }}>Semua</option>
+                            @foreach ($produks as $p)
+                                <option value="{{ $p->id }}" {{ (string)$selectedProdukId === (string)$p->id ? 'selected' : '' }}>
+                                    {{ $p->nama }}
+                                </option>
+                            @endforeach
+                        </select>
+                    </form>
                 </div>
                 <hr>
 
@@ -242,6 +251,12 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script>
         document.addEventListener("DOMContentLoaded", function() {
+            if (typeof $ !== 'undefined' && $.fn.select2) {
+                $('#filterProdukSelect').select2({
+                    width: '280px'
+                });
+            }
+
             const labels = {!! json_encode($chartLabels) !!};
             const dataRF = {!! json_encode($chartDataRF) !!};
             const dataXGB = {!! json_encode($chartDataXGB) !!};

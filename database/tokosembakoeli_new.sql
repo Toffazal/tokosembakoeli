@@ -188,6 +188,7 @@ CREATE TABLE IF NOT EXISTS `prediksi_penjualan` (
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
+  UNIQUE KEY `prediksi_produk_tanggal_unique` (`produk_id`,`tanggal_prediksi`),
   KEY `prediksi_penjualan_produk_id_foreign` (`produk_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

@@ -54,15 +54,27 @@ class GeneratePredictionJob implements ShouldQueue
         foreach ($produks as $produk) {
             for ($i = 1; $i <= $hariPrediksi; $i++) {
                 $targetDate = Carbon::now()->addDays($i);
+                $day = (int) $targetDate->day;
+                $monthDay = $targetDate->format('m-d');
+
+                // Deteksi otomatis tanggal gajian (awal bulan 1-5 & akhir bulan 25-31)
+                $isGajian = ($day >= 25 || $day <= 5) ? 1 : 0;
+                $isTahunBaru = ($monthDay === '01-01') ? 1 : 0;
+                // Libur nasional tetap (Tahun Baru, Hari Buruh, Kemerdekaan, Natal)
+                $fixedHolidays = ['01-01', '05-01', '08-17', '12-25'];
+                $isLiburNasional = in_array($monthDay, $fixedHolidays, true) ? 1 : 0;
+
                 $items[] = [
                     'produk_id'         => $produk->id,
+                    'kategori_id'       => $produk->kategori_id ?? 0,
                     'tanggal_prediksi'  => $targetDate->format('Y-m-d'),
                     'is_weekend'        => $targetDate->isWeekend() ? 1 : 0,
-                    'is_libur_nasional' => 0,
+                    'is_gajian'         => $isGajian,
+                    'is_libur_nasional' => $isLiburNasional,
                     'is_ramadhan'       => 0,
                     'is_idul_fitri'     => 0,
                     'is_idul_adha'      => 0,
-                    'is_tahun_baru'     => 0,
+                    'is_tahun_baru'     => $isTahunBaru,
                 ];
             }
         }

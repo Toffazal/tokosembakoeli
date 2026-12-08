@@ -5,8 +5,90 @@ $(document).ready(function () {
     const config = window.TrainingConfig || {};
     let pollInterval = null;
     let cooldownInterval = null;
+    let featureChartInstance = null;
     let isTrainingRunning = config.isRunning || false;
     let currentCooldown = parseInt(config.cooldownRemaining || 0, 10);
+
+    function renderFeatureImportanceChart(items) {
+        if (!Array.isArray(items) || items.length === 0 || typeof Chart === 'undefined') {
+            return;
+        }
+        $('#featureImportanceEmpty').addClass('d-none');
+        const dynamicHeight = Math.max(460, items.length * 46 + 90);
+        $('#featureImportanceContainer').removeClass('d-none').css('height', `${dynamicHeight}px`);
+
+        const canvas = document.getElementById('featureImportanceChart');
+        if (!canvas) return;
+        const ctx = canvas.getContext('2d');
+
+        if (featureChartInstance) {
+            featureChartInstance.destroy();
+        }
+
+        const labels = items.map(it => it.label || it.feature);
+        const rfData = items.map(it => Number(it.rf_importance || 0));
+        const xgbData = items.map(it => Number(it.xgb_importance || 0));
+
+        featureChartInstance = new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: labels,
+                datasets: [
+                    {
+                        label: 'Random Forest (%)',
+                        data: rfData,
+                        backgroundColor: 'rgba(25, 135, 84, 0.78)',
+                        borderColor: 'rgba(25, 135, 84, 1)',
+                        borderWidth: 1,
+                        borderRadius: 4,
+                        barPercentage: 0.75,
+                        categoryPercentage: 0.72
+                    },
+                    {
+                        label: 'XGBoost (%)',
+                        data: xgbData,
+                        backgroundColor: 'rgba(255, 193, 7, 0.85)',
+                        borderColor: 'rgba(255, 193, 7, 1)',
+                        borderWidth: 1,
+                        borderRadius: 4,
+                        barPercentage: 0.75,
+                        categoryPercentage: 0.72
+                    }
+                ]
+            },
+            options: {
+                indexAxis: 'y',
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { position: 'top' },
+                    tooltip: {
+                        callbacks: {
+                            label: function (ctx) {
+                                return `${ctx.dataset.label}: ${ctx.parsed.x}%`;
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    x: {
+                        beginAtZero: true,
+                        max: 100,
+                        title: { display: true, text: 'Tingkat Pengaruh Fitur (%)' }
+                    },
+                    y: {
+                        ticks: {
+                            padding: 8,
+                            font: { size: 12 }
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    // Render grafik awal jika data sudah ada
+    renderFeatureImportanceChart(config.featureImportance || []);
 
     // =========================================================================
     // 1. MODAL DETAIL TRAINING HANDLER
@@ -210,6 +292,31 @@ $(document).ready(function () {
                                     `<span class="text-success">${lt.mae_rf}</span> / <span class="text-warning">${lt.mae_xgb}</span>`
                                 );
                                 $('#statLastModel').text(lt.model_terbaik);
+                                $('#compMaeRf').text(lt.mae_rf);
+                                $('#compMaeXgb').text(lt.mae_xgb);
+
+                                // Perbarui Split Info, Kecepatan Training & Grafik Feature Importance
+                                if (lt.ml_analytics) {
+                                    const an = lt.ml_analytics;
+                                    if (an.split_info) {
+                                        $('#splitSchemeText').text(an.split_info.scheme || '-');
+                                        $('#splitTrainRows').text((an.split_info.train_rows || '-') + ' baris');
+                                        $('#splitTestRows').text((an.split_info.test_rows || '-') + ' baris');
+                                        if (an.split_info.train_date_start) {
+                                            $('#splitTrainDates').text(`${an.split_info.train_date_start} s/d ${an.split_info.train_date_end}`);
+                                            $('#splitTestDates').text(`${an.split_info.test_date_start} s/d ${an.split_info.test_date_end}`);
+                                        }
+                                    }
+                                    if (an.training_time) {
+                                        $('#compTimeRf').text((an.training_time.rf_seconds ?? '-') + 's');
+                                        $('#compTimeXgb').text((an.training_time.xgb_seconds ?? '-') + 's');
+                                        $('#compSizeRf').text((an.training_time.rf_model_size_kb ?? '-') + ' KB');
+                                        $('#compSizeXgb').text((an.training_time.xgb_model_size_kb ?? '-') + ' KB');
+                                    }
+                                    if (an.feature_importance && an.feature_importance.length > 0) {
+                                        renderFeatureImportanceChart(an.feature_importance);
+                                    }
+                                }
                             } else if (lt.status === 'failed') {
                                 appendLog(`✗ Training GAGAL: ${lt.pesan_error || 'Terjadi kesalahan sistem'}`, 'error');
                             }

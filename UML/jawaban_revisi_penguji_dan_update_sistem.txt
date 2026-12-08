@@ -1,0 +1,254 @@
+JAWABAN REVISI PENGUJI 1 & PENGUJI 2 SERTA PEMBARUAN SISTEM
+APLIKASI PREDIKSI PENJUALAN & MANAJEMEN PERSEDIAAN TOKO SEMBAKO ELI
+
+Dokumen ini disusun dalam format teks bersih agar mudah dibaca maupun disalin langsung ke dokumen laporan skripsi / bahan presentasi sidang.
+
+================================================================================
+BAGIAN 1: JAWABAN UNTUK DOSEN PENGUJI 1
+================================================================================
+
+1. Pertanyaan:
+   "Bagaimana alur pencatatan transaksi harian di Toko Sembako Eli saat ini (manual di buku catatan, kasir/POS, atau rekap nota)?"
+
+   Jawaban:
+   Sebelum sistem ini dibangun, pencatatan transaksi harian di Toko Sembako Eli dilakukan secara manual menggunakan buku catatan penjualan dan rekap nota harian, sehingga proses penghitungan omset, keuntungan, dan pemotongan stok masih rentan kesalahan serta memakan waktu.
+   Setelah aplikasi berbasis web ini diimplementasikan, pencatatan transaksi harian dilakukan melalui modul Kasir / Point of Sale (POS) pada menu Transaksi:
+   - Kasir/Admin memilih produk dan menginput jumlah pembelian (mendukung angka desimal seperti 0.5 untuk pembelian eceran/kg).
+   - Sistem otomatis melakukan validasi stok, menghitung total belanja dan keuntungan, memotong stok pada tabel produk di dalam database transaction, serta mencetak struk transaksi (thermal maupun reguler).
+   - Untuk memasukkan data historis lama yang sebelumnya berada di buku catatan/rekap nota ke dalam sistem, aplikasi juga menyediakan fitur Import Excel Transaksi agar seluruh histori penjualan dapat langsung digunakan sebagai data latih Machine Learning.
+
+--------------------------------------------------------------------------------
+
+2. Pertanyaan:
+   "Berapa lama rentang data historis penjualan dan stok yang tersedia (misalnya 6 bulan, 1 tahun, atau beberapa tahun)?"
+
+   Jawaban:
+   Sistem dirancang untuk mengambil data historis transaksi hingga 365 hari (1 tahun) terakhir (TRAINING_LOOKBACK_DAYS = 365) agar model Machine Learning selalu mempelajari pola permintaan terbaru dan relevan dengan kondisi toko saat ini.
+   Informasi rentang tanggal data awal hingga tanggal data akhir, jumlah hari historis, total transaksi, dan total produk yang digunakan pada proses pelatihan kini juga ditampilkan secara transparan pada panel "Ringkasan Dataset & Skema Split Data" di halaman Training Model serta tercatat otomatis pada tabel riwayat_training di database.
+   (Catatan saat sidang: sebutkan tanggal awal dan akhir sesuai data aktual yang tampil di panel Ringkasan Dataset pada sistem saat demo).
+
+--------------------------------------------------------------------------------
+
+3. Pertanyaan:
+   "Bagaimana cara merepresentasikan karakteristik produk (kategori sembako, satuan kemasan, umur simpan) dan faktor kalender (hari dalam seminggu, akhir pekan, hari besar) ke dalam fitur model?"
+
+   Jawaban:
+   a. Representasi Karakteristik Produk:
+      - Setiap item direpresentasikan oleh identitas produk (produk_id) dan kelompok kategori sembako (kategori_id) yang digabungkan (JOIN) dari tabel produk dan kategori, sehingga model dapat membedakan pola permintaan antar komoditas (misalnya beras, minyak goreng, gula, telur, dan kebutuhan pokok lainnya).
+      - Terkait satuan kemasan, sistem menyeragamkan pencatatan kuantitas transaksi dan stok dalam tipe data desimal (decimal(12,2)), sehingga pembelian pecahan seperti 0.5 kg atau eceran tetap tercatat akurat tanpa memerlukan pemecahan kolom satuan.
+      - Terkait umur simpan produk, pengendalian daya tahan barang secara operasional direpresentasikan melalui atribut batas stok minimal (stok_minimal / Reorder Point) yang diatur lebih ketat pada produk yang cepat rusak atau memiliki perputaran cepat. Penambahan fitur umur simpan berbasis hari (shelf-life) dapat menjadi saran pengembangan penelitian selanjutnya.
+
+   b. Representasi Faktor Kalender:
+      Faktor kalender diekstrak menjadi fitur numerik dan biner (0/1) pada Python ML Engine (feature_builder.py), meliputi:
+      - hari_num (0 = Senin s/d 6 = Minggu) untuk menangkap pola harian dalam seminggu
+      - tanggal_hari (1 s/d 31), bulan (1 s/d 12), dan tahun
+      - is_weekend (1 jika Sabtu/Minggu, 0 jika hari kerja)
+      - is_gajian (1 jika tanggal 1-5 atau 25-31 pada awal/akhir bulan)
+      - is_libur_nasional, is_ramadhan, is_idul_fitri, is_idul_adha, dan is_tahun_baru.
+      Pada proses prediksi 7 hari ke depan (GeneratePredictionJob), Laravel secara otomatis menghitung nilai is_weekend, is_gajian, is_libur_nasional tetap, dan is_tahun_baru berdasarkan tanggal target prediksi.
+
+--------------------------------------------------------------------------------
+
+4. Pertanyaan:
+   "Bagaimana skema pembagian data (train-test split atau time-series cross-validation) dirancang agar tidak terjadi data leakage pada data deret waktu?"
+
+   Jawaban:
+   Untuk mencegah kebocoran data (data leakage) pada data deret waktu (time-series), pembagian data pada Python ML Engine (services/trainer.py) TIDAK menggunakan pengacakan acak (random shuffle). Sebaliknya, sistem menerapkan Chronological Time-Series Split:
+   - Seluruh data historis diurutkan terlebih dahulu secara kronologis dari tanggal paling awal hingga terbaru (ORDER BY t.tanggal ASC, td.id ASC).
+   - 80% data paling awal digunakan sebagai Training Set untuk melatih model.
+   - 20% data paling akhir (terbaru) digunakan sebagai Testing Set untuk mengevaluasi performa (Mean Absolute Error / MAE) pada data masa depan yang belum pernah dilihat model.
+   - Dengan skema ini, model tidak pernah "mengintip" pola penjualan masa depan saat proses pelatihan. Setelah nilai MAE evaluasi dicatat ke dalam metrics.json dan riwayat_training, model final dilatih ulang dengan seluruh data terbaru agar prediksi 7 hari ke depan tetap mutakhir.
+
+--------------------------------------------------------------------------------
+
+5. Pertanyaan:
+   "Bagaimana cara mengukur keberhasilan implementasi setelah dipakai toko (misalnya penurunan frekuensi stockout, pengurangan sisa stok berlebih, atau penghematan waktu rekap)?"
+
+   Jawaban:
+   Keberhasilan implementasi sistem di Toko Sembako Eli diukur melalui tiga indikator operasional utama:
+   a. Penurunan Frekuensi Stockout (Kehabisan Stok):
+      Diukur dari berkurangnya jumlah produk yang mencapai status stok <= 0 atau stok <= stok_minimal, dengan memanfaatkan fitur "Peringatan Reorder Point (Sistem AI)" pada halaman Dashboard yang membandingkan stok fisik saat ini terhadap estimasi penjualan 7 hari ke depan.
+   b. Pengendalian Stok Berlebih (Overstock):
+      Pemilik toko dapat memantau grafik kesehatan stok (Aman, Kritis, Habis) serta menyelaraskan jumlah kulakan/restok dengan angka prediksi harian dari Random Forest dan XGBoost sehingga modal tidak tertahan pada barang yang perputarannya lambat.
+   c. Penghematan Waktu Rekap & Pencatatan:
+      Rekap penjualan harian, perhitungan omset, laba kotor, dan laporan stok yang sebelumnya harus dihitung manual dari buku catatan kini tersedia secara instan di menu Laporan Penjualan Harian dan dapat diekspor ke Excel dalam satu klik.
+
+
+================================================================================
+BAGIAN 2: JAWABAN UNTUK DOSEN PENGUJI 2
+================================================================================
+
+1. Pertanyaan / Arahan:
+   "Jelaskan rentang waktu data, jumlah transaksi, dan jenis produk (misalnya: beras, minyak goreng, gula) yang diteliti."
+
+   Jawaban:
+   Data penelitian bersumber dari catatan transaksi Toko Sembako Eli yang tersimpan pada tabel transaksi, transaksi_detail, produk, dan kategori.
+   Pada halaman Training Model AI, sistem kini menampilkan panel "Ringkasan Dataset & Skema Split Data" yang menyajikan informasi riil secara otomatis meliputi:
+   - Rentang waktu data historis (tanggal transaksi paling awal s/d paling akhir beserta total hari historis).
+   - Total transaksi dan jumlah baris detail transaksi yang diolah.
+   - Jumlah produk, daftar kategori sembako yang diteliti, serta contoh item produk (seperti beras, minyak goreng, gula pasir, telur, tepung, mie instan, dan kebutuhan rumah tangga lainnya).
+   (Catatan saat sidang: bacakan angka aktual yang tampil pada panel Ringkasan Dataset di aplikasi Anda).
+
+--------------------------------------------------------------------------------
+
+2. Pertanyaan / Arahan:
+   "Pastikan Anda menampilkan fitur seperti hari dalam seminggu (akhir pekan vs hari kerja), tanggal gajian (awal/akhir bulan), dan musim/hari besar keagamaan (Ramadan/Lebaran) yang sangat memengaruhi penjualan sembako."
+
+   Jawaban:
+   Seluruh fitur kalender tersebut telah diimplementasikan pada model Machine Learning dan ditampilkan secara eksplisit pada halaman Training Model AI:
+   - Fitur model kini mencakup hari_num (hari dalam seminggu), is_weekend (akhir pekan vs hari kerja), is_gajian (awal bulan tanggal 1-5 & akhir bulan tanggal 25-31), serta flag musim/hari besar keagamaan (is_ramadhan, is_idul_fitri, is_idul_adha, is_libur_nasional, is_tahun_baru).
+   - Pada panel "Efisiensi Metode & Pengaruh Kalender", aplikasi menampilkan tabel analisis yang membandingkan langsung jumlah transaksi dan rata-rata omset per transaksi antara:
+     1) Akhir Pekan (Sabtu/Minggu) vs Hari Kerja
+     2) Tanggal Gajian (1-5 & 25-31) vs Non-Gajian (6-24)
+     3) Musim Ramadhan / Hari Besar Keagamaan vs Hari Biasa
+
+--------------------------------------------------------------------------------
+
+3. Pertanyaan / Arahan:
+   "Bandingkan kecepatan training dan efisiensi kedua METODE."
+
+   Jawaban:
+   Pada pembaruan Python ML Engine (services/trainer.py), sistem mengukur waktu pelatihan murni masing-masing algoritma secara terpisah menggunakan timer presisi (detik) serta ukuran berkas model (.pkl dalam KB):
+   - Random Forest Regressor: menggunakan pendekatan Bagging dengan 100 pohon (max_depth=12, n_jobs=-1) secara paralel pada semua core CPU.
+   - XGBoost Regressor: menggunakan pendekatan Gradient Boosting dengan metode histogram (tree_method="hist", n_estimators=100, max_depth=6, learning_rate=0.1, n_jobs=-1) yang dioptimalkan untuk efisiensi memori dan kecepatan eksekusi.
+   Hasil perbandingan nilai MAE (Out-of-Sample pada Test Set), Waktu Training (detik), dan Ukuran Model (KB) antara Random Forest dan XGBoost kini ditampilkan langsung pada tabel "Efisiensi Metode & Pengaruh Kalender" di halaman Training Model AI.
+
+--------------------------------------------------------------------------------
+
+4. Pertanyaan / Arahan:
+   "Tampilkan grafik fitur apa yang paling memengaruhi penjualan pada Toko Sembako Eli menurut kedua model."
+
+   Jawaban:
+   Sistem telah dilengkapi fitur ekstraksi Feature Importance (atribut feature_importances_ dari Random Forest dan XGBoost) yang dinormalisasi dalam satuan persentase (0-100%) pada file models/metrics.json dan dikirim ke Laravel.
+   Pada halaman Training Model AI, kini ditampilkan grafik batang horizontal interaktif (Chart.js) berjudul "Grafik Fitur yang Paling Memengaruhi Penjualan (Feature Importance)" yang membandingkan secara berdampingan bobot pengaruh setiap fitur (Produk, Kategori Sembako, Hari dalam Seminggu, Tanggal Gajian, Akhir Pekan, Ramadhan, dll.) menurut kedua model.
+
+
+================================================================================
+BAGIAN 3: PANDUAN PERUBAHAN PER HALAMAN WEB & FUNGSINYA (UNTUK DEMO SIDANG)
+================================================================================
+
+Bagian ini merangkum perubahan yang sudah diterapkan di website dan sistem
+belakang layar, disusun per halaman agar mudah ditunjukkan dan dijelaskan
+langsung kepada dosen penguji saat demo aplikasi.
+
+--------------------------------------------------------------------------------
+1. HALAMAN DASHBOARD ADMIN (Menu: Dashboard)
+--------------------------------------------------------------------------------
+   a. Perbaikan Data Grafik Proyeksi Tren Penjualan (Anti-Duplikat)
+      - Apa yang berubah:
+        Tabel prediksi_penjualan sekarang dipasangi aturan unik (unique index)
+        per kombinasi produk dan tanggal prediksi, sehingga jika training atau
+        prediksi dijalankan berulang kali di hari yang sama, datanya akan
+        diperbarui (update), bukan menumpuk/terlipat ganda.
+      - Fungsinya:
+        Angka pada grafik "Proyeksi Tren Penjualan" menjadi akurat dan tidak
+        membengkak akibat data ganda saat training dijalankan lebih dari sekali.
+
+   b. Filter Produk dengan Pencarian (Select2) pada Grafik Proyeksi
+      - Apa yang berubah:
+        Di pojok kanan atas card grafik "Proyeksi Tren Penjualan", sekarang ada
+        dropdown pilihan produk (bisa diketik/dicari menggunakan Select2) dengan
+        opsi "Semua" dan daftar seluruh produk. Begitu produk dipilih, grafik
+        langsung berubah otomatis tanpa perlu klik tombol Submit atau Reset.
+      - Fungsinya:
+        Memudahkan pemilik toko maupun penguji untuk melihat proyeksi penjualan
+        toko secara keseluruhan ("Semua") ataupun memfokuskan grafik pada satu
+        produk tertentu saja (misal: hanya Beras atau Minyak Goreng) agar
+        perbandingan kurva Random Forest dan XGBoost lebih detail dan masuk akal.
+
+--------------------------------------------------------------------------------
+2. HALAMAN TRAINING MODEL AI (Menu: Training Model)
+--------------------------------------------------------------------------------
+   a. Panel "Konfigurasi Pipeline & Fitur Model"
+      - Apa yang berubah:
+        Daftar badge fitur pada kartu "Fitur Waktu & Hari Libur" diperbarui
+        sehingga ikut menampilkan "Kategori Sembako", "Hari dlm Seminggu",
+        "Akhir Pekan", dan "Tanggal Gajian" selain fitur hari besar keagamaan.
+      - Fungsinya:
+        Menunjukkan secara visual fitur apa saja yang dipelajari oleh kedua
+        model Machine Learning.
+
+   b. Panel "Eksekusi Training Model Manual" & "Terminal Console Log"
+      - Apa yang berubah:
+        1) Tersedia tombol "Mulai Training Sekarang" di sisi kiri untuk melatih
+           ulang model secara manual, lengkap dengan ringkasan hasil sesi
+           terakhir (Kode Sesi, Durasi, MAE RF vs XGBoost, dan Model Terbaik).
+        2) Tombol otomatis terkunci (disabled) saat proses masih berjalan dan
+           memiliki validasi jeda waktu (Cooldown 10 Menit) agar tidak terjadi
+           penumpukan/duplikasi proses training.
+        3) Di sisi kanan terdapat jendela Terminal Console berwarna gelap yang
+           menampilkan log proses secara real-time.
+      - Fungsinya:
+        Memudahkan demo pelatihan model secara langsung di depan penguji tanpa
+        harus menunggu jadwal tengah malam, sekaligus menjaga keamanan sistem
+        dari klik berulang.
+
+   c. Panel "Ringkasan Dataset & Skema Split Data (Anti Data Leakage)"
+      - Apa yang berubah:
+        Ditambahkan card khusus yang menampilkan rentang tanggal data historis
+        (tanggal awal s/d akhir beserta jumlah hari), total transaksi, jumlah
+        produk dan kategori sembako yang diteliti, serta rincian pembagian data
+        (80% Data Awal untuk Train : 20% Data Terbaru untuk Test) lengkap
+        dengan rentang tanggal masing-masing bagian.
+      - Fungsinya:
+        Menjawab langsung pertanyaan Penguji 1 dan Penguji 2 mengenai rentang
+        waktu data, jumlah transaksi, jenis produk, serta bukti bahwa pembagian
+        data dilakukan secara kronologis (tanpa acak) untuk mencegah data leakage.
+
+   d. Panel "Efisiensi Metode & Pengaruh Kalender"
+      - Apa yang berubah:
+        1) Tabel Perbandingan Metode: kini menampilkan MAE (Test Set), Waktu
+           Training masing-masing algoritma (dalam detik), dan Ukuran File
+           Model (dalam KB) untuk Random Forest vs XGBoost.
+        2) Tabel Dampak Faktor Kalender: membandingkan jumlah transaksi dan
+           rata-rata omset per transaksi antara Akhir Pekan vs Hari Kerja,
+           Tanggal Gajian (awal/akhir bulan) vs Non-Gajian, dan Musim Ramadhan /
+           Hari Besar vs Hari Biasa.
+      - Fungsinya:
+        Menjawab arahan Penguji 2 untuk membandingkan kecepatan & efisiensi
+        kedua metode serta membuktikan pengaruh faktor kalender pada data toko.
+
+   e. Grafik "Fitur yang Paling Memengaruhi Penjualan (Feature Importance)"
+      - Apa yang berubah:
+        Ditambahkan grafik batang horizontal interaktif (Chart.js) dengan jarak
+        antar fitur yang lega dan jelas, membandingkan bobot pengaruh (%) tiap
+        fitur menurut Random Forest dan XGBoost secara berdampingan.
+      - Fungsinya:
+        Menjawab permintaan Penguji 2 untuk menampilkan grafik fitur apa saja
+        yang paling memengaruhi penjualan di Toko Sembako Eli.
+
+   f. Tabel "Log & Riwayat Training Model" + Modal Detail
+      - Apa yang berubah:
+        Tabel dibuat ringkas (Kode Sesi, Pemicu, Status, Model Terbaik, Aksi) dan
+        tombol Detail membuka modal yang menampilkan ringkasan eksekusi, dataset,
+        perbandingan skor MAE, serta raw JSON payload.
+      - Fungsinya:
+        Menyimpan rekam jejak seluruh proses training (baik otomatis dari jadwal
+        harian maupun manual) untuk keperluan audit dan bukti pengujian skripsi.
+
+--------------------------------------------------------------------------------
+3. PROSES DI LATAR BELAKANG (ENGINE PYTHON & PENJADWALAN OTOMATIS)
+--------------------------------------------------------------------------------
+   a. Peningkatan Akurasi Evaluasi & Fitur di Engine Python
+      - Apa yang berubah:
+        1) Engine Python sekarang menggabungkan kategori produk (kategori_id)
+           serta menghitung otomatis tanggal dalam sebulan (tanggal_hari) dan
+           indikator tanggal gajian (is_gajian untuk tanggal 1-5 dan 25-31)
+           langsung dari tanggal transaksi, tanpa mengubah struktur tabel produk
+           atau transaksi yang sudah ada.
+        2) Evaluasi MAE sekarang dihitung dari 20% data uji terbaru yang belum
+           pernah dilihat model saat training (out-of-sample), baru kemudian
+           model final dilatih dengan 100% data agar siap memprediksi 7 hari ke
+           depan.
+      - Fungsinya:
+        Menjamin nilai error (MAE) yang tampil adalah pengukuran jujur dan
+        valid secara ilmiah (bebas data leakage).
+
+   b. Pengisian Otomatis Faktor Kalender Saat Prediksi 7 Hari ke Depan
+      - Apa yang berubah:
+        Saat Laravel meminta prediksi 7 hari ke depan ke Python, sistem otomatis
+        mengirimkan kategori produk serta mengisi penanda akhir pekan, tanggal
+        gajian, dan hari libur nasional tetap (tidak lagi bernilai 0 semua).
+      - Fungsinya:
+        Membuat hasil prediksi penjualan 7 hari ke depan di Dashboard menjadi
+        lebih realistis mengikuti pola akhir pekan, gajian, dan hari libur.

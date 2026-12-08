@@ -32,7 +32,10 @@
                                 Fitur kalender yang dipelajari model untuk menangkap lonjakan penjualan sembako:
                             </p>
                             <div class="d-flex flex-wrap gap-1">
-                                <span class="badge bg-white text-dark border">Weekend</span>
+                                <span class="badge bg-white text-dark border">Kategori Sembako</span>
+                                <span class="badge bg-white text-dark border">Hari dlm Seminggu</span>
+                                <span class="badge bg-white text-dark border">Akhir Pekan</span>
+                                <span class="badge bg-white text-dark border">Tanggal Gajian</span>
                                 <span class="badge bg-white text-dark border">Libur Nasional</span>
                                 <span class="badge bg-white text-dark border">Ramadhan</span>
                                 <span class="badge bg-white text-dark border">Idul Fitri</span>
@@ -171,6 +174,193 @@
                     <div class="text-secondary">[SYSTEM] Terminal Machine Learning Engine siap.</div>
                     <div class="text-secondary">[SYSTEM] Klik "Mulai Training Sekarang" untuk melatih model Random Forest
                         &amp; XGBoost.</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Ringkasan Dataset Penelitian & Skema Split Anti-Data Leakage -->
+        <div class="col-lg-6 col-12 mb-4">
+            <div class="white-box h-100">
+                <h4 class="box-title mb-3">
+                    <i class="fas fa-database text-info me-2"></i> Ringkasan Dataset &amp; Skema Split Data
+                </h4>
+                <div class="row g-2 mb-3 text-sm">
+                    <div class="col-6">
+                        <div class="p-2 border rounded bg-light">
+                            <small class="text-muted d-block">Rentang Waktu Data</small>
+                            <strong class="text-dark">{{ $datasetStats['tanggal_awal'] }} s/d
+                                {{ $datasetStats['tanggal_akhir'] }}</strong>
+                            <small class="d-block text-info">{{ $datasetStats['rentang_hari'] }} hari historis</small>
+                        </div>
+                    </div>
+                    <div class="col-6">
+                        <div class="p-2 border rounded bg-light">
+                            <small class="text-muted d-block">Volume Transaksi &amp; Produk</small>
+                            <strong class="text-dark">{{ number_format($datasetStats['total_transaksi']) }}
+                                Transaksi</strong>
+                            <small class="d-block text-success">{{ number_format($datasetStats['total_produk']) }} Produk
+                                ({{ $datasetStats['total_kategori'] }} Kategori)</small>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <small class="text-muted font-bold d-block mb-1">Kategori &amp; Jenis Produk Sembako:</small>
+                    @if (count($datasetStats['daftar_kategori']) > 0)
+                        <div class="d-flex flex-wrap gap-1 mb-1">
+                            @foreach ($datasetStats['daftar_kategori'] as $kat)
+                                <span class="badge bg-light-primary text-primary border">{{ $kat }}</span>
+                            @endforeach
+                        </div>
+                    @endif
+                    @if (count($datasetStats['contoh_produk']) > 0)
+                        <small class="text-muted">Contoh item: {{ implode(', ', $datasetStats['contoh_produk']) }}</small>
+                    @else
+                        <small class="text-muted">Belum ada data produk.</small>
+                    @endif
+                </div>
+
+                @php $splitInfo = $mlAnalytics['split_info'] ?? null; @endphp
+                <div class="p-3 border rounded bg-light">
+                    <h6 class="font-bold text-dark mb-1 text-sm">
+                        <i class="fas fa-shield-alt text-success me-1"></i> Skema Validasi Deret Waktu (Anti Data Leakage)
+                    </h6>
+                    <p class="text-xs text-muted mb-2" id="splitSchemeText">
+                        {{ $splitInfo['scheme'] ?? 'Chronological Time-Series Split (80% Data Awal Train : 20% Data Terbaru Test)' }}
+                    </p>
+                    <div class="row g-2 text-xs">
+                        <div class="col-6">
+                            <span class="badge bg-primary text-white">Train (80%)</span>
+                            <strong class="ms-1 text-dark" id="splitTrainRows">{{ $splitInfo['train_rows'] ?? '-' }}
+                                baris</strong>
+                            <div class="text-muted" id="splitTrainDates">
+                                {{ isset($splitInfo['train_date_start']) ? $splitInfo['train_date_start'] . ' s/d ' . $splitInfo['train_date_end'] : '-' }}
+                            </div>
+                        </div>
+                        <div class="col-6">
+                            <span class="badge bg-success text-white">Test (20%)</span>
+                            <strong class="ms-1 text-dark" id="splitTestRows">{{ $splitInfo['test_rows'] ?? '-' }}
+                                baris</strong>
+                            <div class="text-muted" id="splitTestDates">
+                                {{ isset($splitInfo['test_date_start']) ? $splitInfo['test_date_start'] . ' s/d ' . $splitInfo['test_date_end'] : '-' }}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Perbandingan Kecepatan Metode & Analisis Faktor Kalender -->
+        <div class="col-lg-6 col-12 mb-4">
+            <div class="white-box h-100">
+                <h4 class="box-title mb-3">
+                    <i class="fas fa-tachometer-alt text-warning me-2"></i> Efisiensi Metode &amp; Pengaruh Kalender
+                </h4>
+
+                @php $tTime = $mlAnalytics['training_time'] ?? null; @endphp
+                <div class="table-responsive mb-3">
+                    <table class="table table-sm table-bordered text-center align-middle mb-0 text-sm">
+                        <thead class="table-light">
+                            <tr>
+                                <th class="text-start ps-2">Metode</th>
+                                <th>MAE (Test)</th>
+                                <th>Waktu Training</th>
+                                <th>Ukuran Model</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td class="text-start ps-2 font-bold text-success">Random Forest</td>
+                                <td id="compMaeRf">
+                                    {{ $latestTraining && $latestTraining->mae_rf !== null ? number_format($latestTraining->mae_rf, 4) : '-' }}
+                                </td>
+                                <td id="compTimeRf" class="font-bold">
+                                    {{ isset($tTime['rf_seconds']) ? $tTime['rf_seconds'] . 's' : '-' }}</td>
+                                <td id="compSizeRf">
+                                    {{ isset($tTime['rf_model_size_kb']) ? $tTime['rf_model_size_kb'] . ' KB' : '-' }}</td>
+                            </tr>
+                            <tr>
+                                <td class="text-start ps-2 font-bold text-warning">XGBoost</td>
+                                <td id="compMaeXgb">
+                                    {{ $latestTraining && $latestTraining->mae_xgb !== null ? number_format($latestTraining->mae_xgb, 4) : '-' }}
+                                </td>
+                                <td id="compTimeXgb" class="font-bold">
+                                    {{ isset($tTime['xgb_seconds']) ? $tTime['xgb_seconds'] . 's' : '-' }}</td>
+                                <td id="compSizeXgb">
+                                    {{ isset($tTime['xgb_model_size_kb']) ? $tTime['xgb_model_size_kb'] . ' KB' : '-' }}
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <h6 class="font-bold text-dark mb-2 text-sm">
+                    <i class="fas fa-calendar-check text-primary me-1"></i> Dampak Faktor Kalender Terhadap Rata-Rata
+                    Omset/Transaksi
+                </h6>
+                <div class="table-responsive">
+                    <table class="table table-sm table-striped align-middle mb-0 text-xs">
+                        <thead>
+                            <tr>
+                                <th>Kondisi Kalender</th>
+                                <th class="text-center">Jml Transaksi</th>
+                                <th class="text-end">Rata-rata Omset</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td>Akhir Pekan (Sabtu/Minggu) vs Hari Kerja</td>
+                                <td class="text-center">{{ $calendarStats['weekend']['jumlah_transaksi'] }} vs
+                                    {{ $calendarStats['weekday']['jumlah_transaksi'] }}</td>
+                                <td class="text-end">
+                                    Rp{{ number_format($calendarStats['weekend']['rata_omset'], 0, ',', '.') }} vs
+                                    Rp{{ number_format($calendarStats['weekday']['rata_omset'], 0, ',', '.') }}</td>
+                            </tr>
+                            <tr>
+                                <td>Tanggal Gajian (1-5 &amp; 25-31) vs Non-Gajian</td>
+                                <td class="text-center">{{ $calendarStats['gajian']['jumlah_transaksi'] }} vs
+                                    {{ $calendarStats['non_gajian']['jumlah_transaksi'] }}</td>
+                                <td class="text-end">
+                                    Rp{{ number_format($calendarStats['gajian']['rata_omset'], 0, ',', '.') }} vs
+                                    Rp{{ number_format($calendarStats['non_gajian']['rata_omset'], 0, ',', '.') }}</td>
+                            </tr>
+                            <tr>
+                                <td>Musim Ramadhan / Hari Besar vs Hari Biasa</td>
+                                <td class="text-center">{{ $calendarStats['hari_besar']['jumlah_transaksi'] }} vs
+                                    {{ $calendarStats['hari_biasa']['jumlah_transaksi'] }}</td>
+                                <td class="text-end">
+                                    Rp{{ number_format($calendarStats['hari_besar']['rata_omset'], 0, ',', '.') }} vs
+                                    Rp{{ number_format($calendarStats['hari_biasa']['rata_omset'], 0, ',', '.') }}</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- Grafik Feature Importance (Random Forest vs XGBoost) -->
+        <div class="col-12">
+            <div class="white-box">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <div>
+                        <h3 class="box-title m-0">
+                            <i class="fas fa-chart-bar text-primary me-2"></i> Grafik Fitur yang Paling Memengaruhi
+                            Penjualan (Feature Importance)
+                        </h3>
+                        <small class="text-muted">Perbandingan bobot pengaruh (%) masing-masing fitur pada Random Forest
+                            dan XGBoost</small>
+                    </div>
+                </div>
+                <div id="featureImportanceEmpty"
+                    class="text-center py-4 text-muted {{ count($mlAnalytics['feature_importance']) > 0 ? 'd-none' : '' }}">
+                    <i class="fas fa-chart-bar fa-2x mb-2"></i>
+                    <p class="mb-0 text-sm">Jalankan proses training model untuk menghasilkan grafik Feature Importance
+                        terbaru.</p>
+                </div>
+                <div id="featureImportanceContainer"
+                    class="{{ count($mlAnalytics['feature_importance']) > 0 ? '' : 'd-none' }}"
+                    style="position: relative; height: 620px; width: 100%;">
+                    <canvas id="featureImportanceChart"></canvas>
                 </div>
             </div>
         </div>
@@ -372,7 +562,8 @@
                     <div class="card border mb-3">
                         <div class="card-header bg-white py-2 d-flex justify-content-between align-items-center">
                             <h6 class="font-bold text-dark m-0">
-                                <i class="fas fa-chart-line text-success me-1"></i> Perbandingan Skor MAE (Mean Absolute Error)
+                                <i class="fas fa-chart-line text-success me-1"></i> Perbandingan Skor MAE (Mean Absolute
+                                Error)
                             </h6>
                             <span class="text-xs text-muted">*Semakin kecil nilai MAE, semakin akurat</span>
                         </div>
@@ -449,13 +640,15 @@
 @endsection
 
 @push('scripts')
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script type="text/javascript">
         window.TrainingConfig = {
             isRunning: {{ $isRunning ? 'true' : 'false' }},
             cooldownRemaining: {{ $cooldownRemaining }},
             runUrl: "{{ route('admin.training.run') }}",
             statusUrl: "{{ route('admin.training.status') }}",
-            csrfToken: "{{ csrf_token() }}"
+            csrfToken: "{{ csrf_token() }}",
+            featureImportance: @json($mlAnalytics['feature_importance'] ?? [])
         };
     </script>
     <script src="{{ asset('js/training-model.js') }}"></script>

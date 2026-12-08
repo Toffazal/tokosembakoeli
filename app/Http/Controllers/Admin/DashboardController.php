@@ -6,12 +6,13 @@ use App\Http\Controllers\Controller;
 use App\Models\Produk;
 use App\Models\Transaksi;
 use App\Models\PrediksiPenjualan;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
 class DashboardController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
         // 1. Ringkasan Statistik Bisnis Harian/Total
         $totalProduk    = Produk::count();
@@ -49,13 +50,21 @@ class DashboardController extends Controller
             }
         }
 
-        // 4. Data Chart Agregasi Total Prediksi Penjualan Seluruh Produk Per Tanggal
+        // 4. Data Chart Agregasi Total Prediksi Penjualan Seluruh Produk / Per Produk Per Tanggal
+        $produks            = Produk::orderBy('nama', 'asc')->get();
+        $selectedProdukId   = $request->input('produk_id');
+        $selectedProduk     = $selectedProdukId ? $produks->firstWhere('id', (int) $selectedProdukId) : null;
+
         $latestPrediksiDate = PrediksiPenjualan::max('tanggal_prediksi');
         $chartAgregasiQuery = PrediksiPenjualan::select(
             'tanggal_prediksi',
             DB::raw('SUM(prediksi_rf) as total_rf'),
             DB::raw('SUM(prediksi_xgb) as total_xgb')
         );
+
+        if ($selectedProduk) {
+            $chartAgregasiQuery->where('produk_id', $selectedProduk->id);
+        }
 
         if ($latestPrediksiDate) {
             $startDate = \Carbon\Carbon::parse($latestPrediksiDate)->subDays(13);
@@ -105,6 +114,9 @@ class DashboardController extends Controller
             'stokHabisCount'     => $stokHabisCount,
             'catLabels'          => $catLabels,
             'catData'            => $catData,
+            'produks'            => $produks,
+            'selectedProdukId'   => $selectedProduk ? $selectedProduk->id : '',
+            'selectedProduk'     => $selectedProduk,
         ]);
     }
 }
