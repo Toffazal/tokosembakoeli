@@ -35,6 +35,7 @@ class TransaksiService
             'Kode Transaksi',
             'Nama Produk',
             'Jumlah (Qty)',
+            'Total',
             'Uang Bayar',
             'Uang Kembalian',
             'Weekend (1/0)',
@@ -60,18 +61,20 @@ class TransaksiService
         $date = Carbon::now()->format('Y-m-d');
 
         foreach ($sampleProducts as $p) {
+            $sampleTotal = $p->hargajual * 1.5;
             $sheet->setCellValue('A' . $row, $date);
             $sheet->setCellValue('B' . $row, 'TRX-' . Carbon::now()->format('Ymd') . '-0001');
             $sheet->setCellValue('C' . $row, $p->nama);
             $sheet->setCellValue('D' . $row, 1.5); // decimal quantity
-            $sheet->setCellValue('E' . $row, 100000);
-            $sheet->setCellValue('F' . $row, 100000 - ($p->hargajual * 1.5));
-            $sheet->setCellValue('G' . $row, Carbon::now()->isWeekend() ? 1 : 0);
-            $sheet->setCellValue('H' . $row, 0);
+            $sheet->setCellValue('E' . $row, $sampleTotal);
+            $sheet->setCellValue('F' . $row, 100000);
+            $sheet->setCellValue('G' . $row, 100000 - $sampleTotal);
+            $sheet->setCellValue('H' . $row, Carbon::now()->isWeekend() ? 1 : 0);
             $sheet->setCellValue('I' . $row, 0);
             $sheet->setCellValue('J' . $row, 0);
             $sheet->setCellValue('K' . $row, 0);
             $sheet->setCellValue('L' . $row, 0);
+            $sheet->setCellValue('M' . $row, 0);
             $row++;
         }
 
@@ -170,14 +173,15 @@ class TransaksiService
             $kodeTransaksi = trim($row[1]);
             $produkNama = trim($row[2]);
             $qty = (float)$row[3];
-            $bayar = (float)$row[4];
-            $kembalian = (float)$row[5];
-            $weekend = (int)($row[6] ?? 0);
-            $liburNasional = (int)($row[7] ?? 0);
-            $ramadhan = (int)($row[8] ?? 0);
-            $idulFitri = (int)($row[9] ?? 0);
-            $idulAdha = (int)($row[10] ?? 0);
-            $tahunBaru = (int)($row[11] ?? 0);
+            $totalExcel = (float)($row[4] ?? 0);
+            $bayar = (float)($row[5] ?? 0);
+            $kembalian = (float)($row[6] ?? 0);
+            $weekend = !empty($row[7]) ? 1 : 0;
+            $liburNasional = !empty($row[8]) ? 1 : 0;
+            $ramadhan = !empty($row[9]) ? 1 : 0;
+            $idulFitri = !empty($row[10]) ? 1 : 0;
+            $idulAdha = !empty($row[11]) ? 1 : 0;
+            $tahunBaru = !empty($row[12]) ? 1 : 0;
 
             // Find product
             $produk = Produk::where('nama', $produkNama)->first();
@@ -197,6 +201,7 @@ class TransaksiService
             if (!isset($transactionsData[$kodeTransaksi])) {
                 $transactionsData[$kodeTransaksi] = [
                     'tanggal' => $tanggal,
+                    'total_excel' => $totalExcel,
                     'bayar' => $bayar,
                     'kembalian' => $kembalian,
                     'is_weekend' => $weekend,
